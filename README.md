@@ -1,6 +1,6 @@
 # Daily Task List
 
-A one-page timesheet you run in your browser. Press **Start** when you begin a task and **Stop** when you finish. The date and time are stamped for you, and each session is rounded up to the next 15 minutes. At the end of the month you can download the spreadsheet, email it to your boss, or print it.
+A one-page timesheet you run in your browser. Press **Start** when you begin a task and **Stop** when you finish. The date and time are stamped for you, and each session is rounded up to the next 15 minutes. At the end of the month you get one PDF timesheet to email or print.
 
 ## How to use it
 
@@ -29,9 +29,17 @@ Each session is rounded **up** to the next quarter hour, with a minimum of 15 mi
 
 The month sheet shows every day you worked, with daily totals against your shift and a month total. Use the arrows to go back to earlier months.
 
-- **Download Excel**: a real `.xlsx` file with two sheets. *Timesheet* lists every session (date, task, what you did, start, end, hours) with a total for each day, the month total, and signature lines. *Daily totals* gives hours per day against your shift.
-- **Email to boss**: on a phone, *Share with the spreadsheet attached* opens the share menu with the Excel file already attached, so you can pick Mail. Otherwise use *Download Excel*, then *Open new email* (the address, subject and summary are filled in) and attach the file.
-- **Print**: prints a one-page timesheet with totals and signature lines. Choose *Save as PDF* in the print window to get a PDF instead.
+At the end of the month you get **one PDF timesheet**. When a new month starts, a banner at the top says last month is over and offers **Download PDF**. You can also press **Download PDF** on any month's sheet at any time.
+
+The PDF is a Letter-size form with:
+
+- your name, the month, total hours, days worked and shift length at the top
+- every session: date, task, what you did, start, end and hours
+- a shaded total for each day, and the month total
+- lines for your signature and your supervisor's, with dates
+- page numbers on every page
+
+To send it, press **Email to boss**. On a phone, *Share with the PDF attached* opens the share menu with the PDF already attached, so you can pick Mail. Otherwise use *Download PDF*, then *Open new email* (the address, subject and a summary are filled in) and attach the file. To print it, open the PDF and print it like any other document.
 
 ## Where your data is kept
 

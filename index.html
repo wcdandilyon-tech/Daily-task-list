@@ -37,6 +37,7 @@
   --brick:#e5563b;--brick-hover:#f06a50;--brick-soft:#45231c;--tone2:#cfc7bd;--ok:#6fcf8f;
 }
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip}
 .band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
@@ -227,14 +228,9 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
 .toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:4px;min-height:32px}
 @media (prefers-reduced-motion:reduce){.live-dot{animation:none}.toast{transition:none}}
 
-/* printing */
-#print-area{display:none}
-@media print{
-  :root{color-scheme:light}
-  body{background:#fff}
-  body>*:not(#print-area){display:none!important}
-  #print-area{display:block!important}
-}
+/* end-of-month banner */
+.banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-top:18px;padding:12px 16px;border-radius:12px;background:var(--brick-soft);border:1.5px solid var(--brick)}
+.banner .btn-row{margin-top:0;align-items:center}
 </style>
 </head>
 <body>
@@ -249,6 +245,7 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
       <a class="btn btn-sm btn-ghost" href="#settings">Settings</a>
     </div>
   </div>
+  <div class="wrap"><div class="banner" id="banner" role="region" aria-label="Last month's timesheet" hidden></div></div>
 </header>
 
 <main class="band">
@@ -292,9 +289,8 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
         <button class="btn nav-btn" type="button" id="next-month" aria-label="Next month">›</button>
       </div>
       <div class="month-actions">
-        <button class="btn" type="button" id="btn-excel">Download Excel</button>
-        <button class="btn" type="button" id="btn-print">Print</button>
-        <button class="btn btn-primary" type="button" id="btn-email">Email to boss</button>
+        <button class="btn" type="button" id="btn-email">Email to boss</button>
+        <button class="btn btn-primary" type="button" id="btn-pdf">Download PDF</button>
       </div>
     </div>
     <div class="figures" id="month-figures"></div>
@@ -328,11 +324,10 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
     </div>
   </div>
 </section>
-<footer class="band foot"><div class="wrap">Daily Task List · time is rounded up to the next quarter hour</div></footer>
+<footer class="band foot"><div class="wrap">Daily Task List · time is rounded up to the next quarter hour · one PDF timesheet per month</div></footer>
 
 <dialog id="dlg" aria-labelledby="dlg-title"></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<div id="print-area"></div>
 <datalist id="task-suggest"></datalist>
 <noscript><p class="band">This page needs JavaScript turned on.</p></noscript>
 
@@ -343,8 +338,7 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
 const HAS_RUNTIME = !!(window.claude && typeof window.claude.use === 'function');
 let FRAMED = false;
 try { FRAMED = window.self !== window.top; } catch (_) { FRAMED = true; }
-const SANDBOXED = HAS_RUNTIME && FRAMED; // inside the Claude viewer: print/share are blocked
-const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const SANDBOXED = HAS_RUNTIME && FRAMED; // inside the Claude viewer: sharing and plain downloads are blocked
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -379,7 +373,7 @@ const LS = {
   get(k) { try { const v = localStorage.getItem('dtl:' + k); return v ? JSON.parse(v) : null; } catch (_) { return null; } },
   set(k, v) { try { localStorage.setItem('dtl:' + k, JSON.stringify(v)); } catch (_) {} }
 };
-const defaultApp = () => ({ v: 1, settings: { name: '', boss: '', shift: 8 }, tasks: [], active: null, months: [] });
+const defaultApp = () => ({ v: 1, settings: { name: '', boss: '', shift: 8 }, tasks: [], active: null, months: [], exported: [] });
 function normApp(a) {
   const d = defaultApp();
   if (!a || typeof a !== 'object') return d;
@@ -390,7 +384,8 @@ function normApp(a) {
     v: 1, settings: s,
     tasks: Array.isArray(a.tasks) ? a.tasks.filter(t => t && t.id && typeof t.text === 'string').map(t => ({ id: String(t.id), text: t.text, done: !!t.done })) : [],
     active: a.active && typeof a.active.start === 'number' ? { task: String(a.active.task || 'Work session'), taskId: a.active.taskId || null, notes: String(a.active.notes || ''), start: a.active.start } : null,
-    months: Array.isArray(a.months) ? [...new Set(a.months.filter(isMonthKey))].sort() : []
+    months: Array.isArray(a.months) ? [...new Set(a.months.filter(isMonthKey))].sort() : [],
+    exported: Array.isArray(a.exported) ? [...new Set(a.exported.filter(isMonthKey))] : []
   };
 }
 function normMonth(m) {
@@ -408,6 +403,7 @@ function month(mk) {
   return months[mk];
 }
 const todayMonth = () => dkey().slice(0, 7);
+const prevMonthKey = () => { const d = parseD(todayMonth() + '-01'); d.setMonth(d.getMonth() - 1); return dkey(d).slice(0, 7); };
 let viewMonth = todayMonth();
 let ready = !HAS_RUNTIME;
 let cloud = null;          // { ref(key) } when saving to the Claude account
@@ -790,7 +786,7 @@ function renderMonth() {
     `<div class="fig-item"><b>${days.length ? hm(Math.round(total / days.length)) : '0:00'}</b><span>average per day</span></div>`,
     `<div class="fig-item"><b>${fmtDiff(diff)}</b><span>${diff >= 0 ? 'over' : 'under'} ${hm(shift)} a day${inProgress ? ', not counting today' : ''}</span></div>`
   ].join('');
-  ['#btn-excel', '#btn-print', '#btn-email'].forEach(s => { $(s).disabled = !count; });
+  ['#btn-pdf', '#btn-email'].forEach(s => { $(s).disabled = !count; });
   if (!count) {
     $('#month-sheet').innerHTML = `<p class="empty">No time logged in ${esc(monthLabel(viewMonth))}${viewMonth === todayMonth() ? ' yet' : ''}.</p>`;
     return;
@@ -818,8 +814,18 @@ function renderSettings() {
   $('#set-boss').value = app.settings.boss;
   $('#set-shift').value = app.settings.shift;
 }
+function renderBanner() {
+  const b = $('#banner'); const pk = prevMonthKey();
+  const show = ready && (!cloud || loadedMonths.has(pk)) && month(pk).entries.length > 0 && !app.exported.includes(pk);
+  b.hidden = !show;
+  if (!show) return;
+  b.innerHTML = `<p><b>${esc(monthLabel(pk))} is over.</b> ${dec(summarize(pk).total)} hours logged. Get the timesheet PDF for your boss.</p>
+    <div class="btn-row"><button type="button" class="btn btn-sm btn-primary" data-act="pdf-prev">Download PDF</button>
+    <button type="button" class="btn btn-sm" data-act="send-prev">Email to boss</button>
+    <button type="button" class="btn-link" data-act="dismiss-prev">Dismiss</button></div>`;
+}
 function render() {
-  setStatus(); renderClock(); renderTodo(); renderToday(); renderMonth(); renderSuggest();
+  setStatus(); renderBanner(); renderClock(); renderTodo(); renderToday(); renderMonth(); renderSuggest();
 }
 
 /* ---------- live tick ---------- */
@@ -836,159 +842,162 @@ setInterval(() => {
   if (dkey() !== lastDay) {
     const prevMonth = lastDay.slice(0, 7); lastDay = dkey();
     if (viewMonth === prevMonth) viewMonth = todayMonth();
-    loadMonth(todayMonth()).then(render);
+    Promise.all([loadMonth(todayMonth()), loadMonth(prevMonthKey())]).then(render);
   }
 }, 1000);
 
-/* ---------- spreadsheet (.xlsx) ---------- */
-const enc = new TextEncoder();
-const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
-function zipStore(files, type) {
-  const parts = [], central = []; let off = 0;
-  for (const f of files) {
-    const name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
-    const h = new DataView(new ArrayBuffer(30));
-    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
-    h.setUint16(10, 0, true); h.setUint16(12, 0x21, true); h.setUint32(14, crc, true);
-    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
-    parts.push(new Uint8Array(h.buffer), name, data);
-    const c = new DataView(new ArrayBuffer(46));
-    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
-    c.setUint16(10, 0, true); c.setUint16(12, 0, true); c.setUint16(14, 0x21, true); c.setUint32(16, crc, true);
-    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true);
-    c.setUint16(30, 0, true); c.setUint16(32, 0, true); c.setUint16(34, 0, true); c.setUint16(36, 0, true);
-    c.setUint32(38, 0, true); c.setUint32(42, off, true);
-    central.push(new Uint8Array(c.buffer), name);
-    off += 30 + name.length + data.length;
+/* ---------- PDF timesheet ---------- */
+// Helvetica / Helvetica-Bold advance widths (1/1000 em) for WinAnsi bytes 32-255.
+const HELV = '278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,350,556,350,222,556,333,1000,556,556,333,1000,667,333,1000,350,611,350,350,222,222,333,333,350,556,1000,333,1000,500,333,944,350,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500'.split(',').map(Number);
+const HELV_B = '278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,350,556,350,278,556,500,1000,556,556,333,1000,667,333,1000,350,611,350,350,278,278,500,500,350,556,1000,333,1000,556,333,944,350,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556'.split(',').map(Number);
+const WIN = { 0x20AC: 128, 0x201A: 130, 0x0192: 131, 0x201E: 132, 0x2026: 133, 0x2020: 134, 0x2021: 135, 0x02C6: 136, 0x2030: 137, 0x0160: 138, 0x2039: 139, 0x0152: 140, 0x017D: 142,
+  0x2018: 145, 0x2019: 146, 0x201C: 147, 0x201D: 148, 0x2022: 149, 0x2013: 150, 0x2014: 151, 0x02DC: 152, 0x2122: 153, 0x0161: 154, 0x203A: 155, 0x0153: 156, 0x017E: 158, 0x0178: 159 };
+/* Unicode -> WinAnsi byte string (one char per byte); characters the font lacks (emoji etc.) are left out. */
+function toWin(s) {
+  let o = '';
+  for (const ch of String(s ?? '')) {
+    const c = ch.codePointAt(0);
+    if (c === 9) o += ' ';
+    else if ((c >= 32 && c < 127) || (c >= 160 && c <= 255)) o += ch;
+    else if (WIN[c]) o += String.fromCharCode(WIN[c]);
   }
-  const size = central.reduce((s, a) => s + a.length, 0);
-  const e = new DataView(new ArrayBuffer(22));
-  e.setUint32(0, 0x06054b50, true); e.setUint16(4, 0, true); e.setUint16(6, 0, true);
-  e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
-  e.setUint32(12, size, true); e.setUint32(16, off, true); e.setUint16(20, 0, true);
-  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type });
+  return o.replace(/ {2,}/g, ' ');
 }
-const xesc = v => String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/[&<>"]/g, c => ESC[c]);
-const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-function cellXML(c, ref) {
-  if (c == null) return '';
-  if (typeof c !== 'object') c = { v: c };
-  const s = c.s ? ` s="${c.s}"` : '';
-  if (c.f) return `<c r="${ref}"${s}><f>${xesc(c.f)}</f><v>${c.v}</v></c>`;
-  if (typeof c.v === 'number') return `<c r="${ref}"${s}><v>${c.v}</v></c>`;
-  if (c.v == null || c.v === '') return s ? `<c r="${ref}"${s}/>` : '';
-  return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(c.v)}</t></is></c>`;
-}
-function sheetXML(rows, widths) {
-  const data = rows.map((row, r) => `<row r="${r + 1}">${(row || []).map((c, i) => cellXML(c, colName(i) + (r + 1))).join('')}</row>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetFormatPr defaultRowHeight="15"/><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${data}</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
-}
-const excelDate = k => { const [y, m, d] = k.split('-').map(Number); return (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000; };
-const ST = { hdr: 1, title: 2, wrap: 3, num: 4, bold: 5, subNum: 6, sub: 7, top: 8, date: 9, diff: 10 };
-function buildXlsx(mk) {
-  const { days, total } = summarize(mk); const s = app.settings; const shift = shiftMins();
-  const r1 = [];
-  r1.push([{ v: `Timesheet – ${monthLabel(mk)}`, s: ST.title }]);
-  r1.push([{ v: 'Employee', s: ST.bold }, null, { v: s.name || '' }]);
-  r1.push([{ v: 'Shift', s: ST.bold }, null, { v: `${s.shift} hours per day` }]);
-  r1.push([]);
-  r1.push(['Date', 'Day', 'Task', 'What I did', 'Start', 'End', 'Hours'].map(v => ({ v, s: ST.hdr })));
-  const subRefs = [];
-  for (const [dk, list] of days) {
-    const first = r1.length + 1;
-    for (const e of list) r1.push([{ v: excelDate(dk), s: ST.date }, { v: DOW[parseD(dk).getDay()], s: ST.top }, { v: e.task, s: ST.wrap }, { v: e.notes, s: ST.wrap },
-      { v: e.start ? clock(e.start) : 'added', s: ST.top }, { v: e.end ? clock(e.end) : '', s: ST.top }, { v: +dec(e.mins), s: ST.num }]);
-    const last = r1.length;
-    subRefs.push('G' + (r1.length + 1));
-    r1.push([{ v: '', s: ST.sub }, { v: '', s: ST.sub }, { v: `Day total – ${dayLabel(dk)}`, s: ST.sub }, { v: '', s: ST.sub }, { v: '', s: ST.sub }, { v: '', s: ST.sub },
-      { v: +dec(sumMins(list)), f: `SUM(G${first}:G${last})`, s: ST.subNum }]);
+const textW = (w, bold, size) => { const t = bold ? HELV_B : HELV; let n = 0; for (let i = 0; i < w.length; i++) { const c = w.charCodeAt(i); if (c >= 32) n += t[c - 32]; } return n * size / 1000; };
+function wrapText(text, width, bold, size) {
+  const out = [];
+  for (const para of String(text ?? '').split(/\r?\n/)) {
+    const words = toWin(para).split(/ +/).filter(Boolean);
+    if (!words.length) { out.push(''); continue; }
+    let line = '';
+    for (let w of words) {
+      while (textW(w, bold, size) > width) {
+        let k = 1;
+        while (k < w.length && textW(w.slice(0, k + 1), bold, size) <= width) k++;
+        if (line) { out.push(line); line = ''; }
+        out.push(w.slice(0, k)); w = w.slice(k);
+      }
+      const t = line ? line + ' ' + w : w;
+      if (textW(t, bold, size) <= width) line = t; else { out.push(line); line = w; }
+    }
+    if (line) out.push(line);
   }
-  r1.push([]);
-  r1.push([{ v: 'Month total', s: ST.bold }, null, null, null, null, null, { v: +dec(total), f: subRefs.length ? `SUM(${subRefs.join(',')})` : '0', s: ST.subNum }]);
-  r1.push([{ v: 'Days worked', s: ST.bold }, null, { v: days.length }]);
-  r1.push([{ v: 'Each session is rounded up to the next 15 minutes.' }]);
-  r1.push([]); r1.push([]);
-  r1.push([{ v: 'Employee signature', s: ST.bold }, null, { v: '______________________________' }, null, { v: 'Date', s: ST.bold }, { v: '____________' }]);
-  r1.push([]);
-  r1.push([{ v: 'Supervisor signature', s: ST.bold }, null, { v: '______________________________' }, null, { v: 'Date', s: ST.bold }, { v: '____________' }]);
-
-  const r2 = [[{ v: `Daily totals – ${monthLabel(mk)}`, s: ST.title }], [], ['Date', 'Day', 'Hours', 'Shift', 'Over / under'].map(v => ({ v, s: ST.hdr }))];
-  const firstDay = r2.length + 1;
-  for (const [dk, list] of days) {
-    const r = r2.length + 1; const h = +dec(sumMins(list)), sh = +dec(shift);
-    r2.push([{ v: excelDate(dk), s: ST.date }, { v: DOW[parseD(dk).getDay()], s: ST.top }, { v: h, s: ST.num }, { v: sh, s: ST.num }, { v: +(h - sh).toFixed(2), f: `C${r}-D${r}`, s: ST.diff }]);
-  }
-  const lastDay = r2.length; const tr = r2.length + 1;
-  const tShift = +dec(shift * days.length);
-  r2.push([{ v: 'Total', s: ST.sub }, { v: '', s: ST.sub },
-    { v: +dec(total), f: days.length ? `SUM(C${firstDay}:C${lastDay})` : '0', s: ST.subNum },
-    { v: tShift, f: days.length ? `SUM(D${firstDay}:D${lastDay})` : '0', s: ST.subNum },
-    { v: +(+dec(total) - tShift).toFixed(2), f: `C${tr}-D${tr}`, s: ST.subNum }]);
-
-  const headerRow = 5;
-  const files = [
-    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
-    { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
-    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Timesheet" sheetId="1" r:id="rId1"/><sheet name="Daily totals" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">Timesheet!$${headerRow}:$${headerRow}</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>` },
-    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
-    { name: 'xl/styles.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="+0.00;-0.00;0.00"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="16"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E4DF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="2" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top"/></xf><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>` },
-    { name: 'xl/worksheets/sheet1.xml', data: sheetXML(r1, [12, 6, 26, 56, 10, 10, 8]) },
-    { name: 'xl/worksheets/sheet2.xml', data: sheetXML(r2, [12, 6, 10, 10, 13]) }
-  ];
-  return zipStore(files, XLSX_MIME);
+  while (out.length > 1 && out[out.length - 1] === '') out.pop();
+  while (out.length > 1 && out[0] === '') out.shift();
+  return out.length ? out : [''];
 }
+const pdfStr = w => '(' + w.replace(/[\\()]/g, '\\$&').replace(/[\x80-\xff]/g, c => '\\' + c.charCodeAt(0).toString(8).padStart(3, '0')) + ')';
 const fileBase = mk => `Timesheet ${monthLabel(mk)}${app.settings.name ? ' - ' + app.settings.name : ''}`.replace(/[\\/:*?"<>|]+/g, '').trim();
-
-/* ---------- printable report ---------- */
-const REPORT_CSS = `.rp{font:10.5pt/1.4 "Schibsted Grotesk",Arial,Helvetica,sans-serif;color:#000;background:#fff;max-width:1000px;margin:0 auto}
-.rp *{box-sizing:border-box}
-.rp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;border-bottom:3px solid #000;padding-bottom:10px;margin-bottom:12px}
-.rp h1{font-size:26pt;margin:0;letter-spacing:-.02em;line-height:1}
-.rp-head p{margin:5px 0 0}
-.rp-tot{display:flex;gap:24px;margin:0}
-.rp-tot div{text-align:right}
-.rp-tot dt{font-size:8.5pt;color:#444}
-.rp-tot dd{margin:0;font-size:17pt;font-weight:700;white-space:nowrap}
-.rp-t{width:100%;border-collapse:collapse}
-.rp-t th,.rp-t td{border-bottom:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}
-.rp-t thead th{border-bottom:2px solid #000;font-size:8.5pt}
-.rp-t thead{display:table-header-group}
-.rp-t tr{break-inside:avoid}
-.rp-t .n{text-align:right;white-space:nowrap}
-.rp-t .nw{white-space:nowrap}
-.rp-t td.w{white-space:pre-line}
-.rp-t tr.rp-day td{background:#ececec;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.rp-t tfoot td{border-top:2px solid #000;border-bottom:0;font-weight:700;font-size:12pt}
-.rp-sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:44px;break-inside:avoid}
-.rp-sign div{border-top:1px solid #000;padding-top:4px;font-size:9pt;display:flex;justify-content:space-between}
-.rp-foot{margin-top:18px;font-size:8.5pt;color:#555}`;
-function reportHTML(mk) {
+function buildPdf(mk) {
+  const PW = 612, PH = 792, M = 40, CW = PW - 2 * M, PAD = 4, FS = 9, LH = 11.5, BOTTOM = PH - 56;
   const { days, total } = summarize(mk); const s = app.settings;
-  const rows = days.map(([dk, list]) => list.map((e, i) => `<tr><td class="nw">${i ? '' : dayLabel(dk)}</td><td>${esc(e.task)}</td><td class="w">${esc(e.notes)}</td>
-      <td class="nw">${e.start ? clock(e.start) : 'added'}</td><td class="nw">${e.end ? clock(e.end) : ''}</td><td class="n">${dec(e.mins)}</td></tr>`).join('')
-    + `<tr class="rp-day"><td colspan="5">${dayLabel(dk)} total</td><td class="n">${dec(sumMins(list))}</td></tr>`).join('');
-  return `<div class="rp"><header class="rp-head"><div><h1>Timesheet</h1><p><b>${monthLabel(mk)}</b></p><p>Employee: ${s.name ? esc(s.name) : '______________________'}</p></div>
-    <dl class="rp-tot"><div><dt>Total hours</dt><dd>${dec(total)}</dd></div><div><dt>Days worked</dt><dd>${days.length}</dd></div><div><dt>Shift</dt><dd>${s.shift} h</dd></div></dl></header>
-    <table class="rp-t"><thead><tr><th>Date</th><th>Task</th><th>What I did</th><th>Start</th><th>End</th><th class="n">Hours</th></tr></thead>
-    <tbody>${rows}</tbody><tfoot><tr><td colspan="5">Month total</td><td class="n">${dec(total)}</td></tr></tfoot></table>
-    <div class="rp-sign"><div><span>Employee signature</span><span>Date</span></div><div><span>Supervisor signature</span><span>Date</span></div></div>
-    <p class="rp-foot">Each session is rounded up to the next 15 minutes. Printed ${longDay(new Date())}.</p></div>`;
-}
-function reportDoc(mk) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(fileBase(mk))}</title>
-<style>@page{margin:14mm}body{margin:0;padding:16px;background:#fff}@media print{body{padding:0}}${REPORT_CSS}</style></head>
-<body>${reportHTML(mk)}<script>addEventListener('load',function(){setTimeout(function(){window.print()},400)})<\/script></body></html>`;
-}
-document.head.insertAdjacentHTML('beforeend', `<style>${REPORT_CSS}</style>`);
+  const who = s.name ? ' - ' + s.name : '';
+  const pages = []; let ops = null; let y = 0;
+  const n = v => Math.round(v * 100) / 100;
+  const TW = (x, yy, w, o = {}) => {
+    const size = o.size || FS, bold = !!o.bold;
+    const xx = o.align === 'right' ? x - textW(w, bold, size) : x;
+    ops.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${o.gray || 0} g ${n(xx)} ${n(PH - yy)} Td ${pdfStr(w)} Tj ET`);
+  };
+  const T = (x, yy, raw, o) => TW(x, yy, toWin(raw), o);
+  const L = (x1, y1, x2, y2, w = 0.5, g = 0) => ops.push(`${g} G ${w} w ${n(x1)} ${n(PH - y1)} m ${n(x2)} ${n(PH - y2)} l S`);
+  const R = (x, yy, w, h, g) => ops.push(`${g} g ${n(x)} ${n(PH - yy - h)} ${n(w)} ${n(h)} re f`);
+  const newPage = () => { ops = []; pages.push(ops); };
+  const cols = [{ w: 66, label: 'Date' }, { w: 112, label: 'Task' }, { w: 0, label: 'What I did' }, { w: 54, label: 'Start' }, { w: 54, label: 'End' }, { w: 46, label: 'Hours', right: true }];
+  cols[2].w = CW - cols.reduce((a, c) => a + c.w, 0);
+  let cx = M; for (const c of cols) { c.x = cx; cx += c.w; }
+  const colX = c => c.right ? c.x + c.w - PAD : c.x + PAD;
+  const tableHead = () => {
+    cols.forEach(c => T(colX(c), y + 10, c.label, { bold: true, size: 8.5, align: c.right ? 'right' : 'left' }));
+    y += 15; L(M, y, PW - M, y, 1.2);
+  };
+  const contPage = () => { newPage(); T(M, 42, `Timesheet - ${monthLabel(mk)}${who} (continued)`, { bold: true, size: 10 }); y = 54; tableHead(); };
 
-/* ---------- files, email, print ---------- */
+  // page 1 header: title, month, employee, totals
+  newPage();
+  T(M, 66, 'Timesheet', { bold: true, size: 26 });
+  T(M, 88, monthLabel(mk), { bold: true, size: 13 });
+  T(M, 107, 'Employee: ' + (s.name || '________________________________'), { size: 10.5 });
+  let rx = PW - M;
+  for (const [lab, val] of [['Shift', `${s.shift} h/day`], ['Days worked', String(days.length)], ['Total hours', dec(total)]]) {
+    T(rx, 84, lab, { size: 8.5, gray: 0.35, align: 'right' });
+    T(rx, 106, val, { bold: true, size: 17, align: 'right' });
+    rx -= Math.max(textW(toWin(val), true, 17), textW(toWin(lab), false, 8.5)) + 26;
+  }
+  L(M, 120, PW - M, 120, 2.2);
+  y = 128; tableHead();
+
+  // one row per session, a shaded total row per day
+  for (const [dk, list] of days) {
+    list.forEach((e, i) => {
+      const cells = [[i === 0 ? toWin(dayLabel(dk)) : ''], wrapText(e.task, cols[1].w - 2 * PAD, false, FS), wrapText(e.notes, cols[2].w - 2 * PAD, false, FS),
+        [toWin(e.start ? clock(e.start) : 'added')], [toWin(e.end ? clock(e.end) : '')], [dec(e.mins)]];
+      const h = Math.max(...cells.map(c => c.length)) * LH + 9;
+      if (y + h > BOTTOM) { contPage(); cells[0] = [toWin(dayLabel(dk))]; }
+      cells.forEach((lines, ci) => lines.forEach((ln, li) => TW(colX(cols[ci]), y + 4 + FS + li * LH, ln, { align: cols[ci].right ? 'right' : 'left' })));
+      y += h; L(M, y, PW - M, y, 0.5, 0.75);
+    });
+    if (y + 20 > BOTTOM) contPage();
+    R(M, y, CW, 20, 0.92);
+    T(M + PAD, y + 13.5, `${dayLabel(dk)} total`, { bold: true });
+    T(PW - M - PAD, y + 13.5, dec(sumMins(list)), { bold: true, align: 'right' });
+    y += 20;
+  }
+  if (y + 32 > BOTTOM) contPage();
+  L(M, y + 1, PW - M, y + 1, 1.5);
+  T(M + PAD, y + 20, 'Month total', { bold: true, size: 11 });
+  T(PW - M - PAD, y + 20, `${dec(total)} hours`, { bold: true, size: 11, align: 'right' });
+  y += 30;
+
+  // signature lines
+  if (y + 140 > BOTTOM) {
+    newPage();
+    T(M, 42, `Timesheet - ${monthLabel(mk)}${who}`, { bold: true, size: 10 });
+    T(M, 58, `Month total: ${dec(total)} hours over ${plural(days.length, 'day')}`, { size: 10 });
+    y = 70;
+  }
+  y += 54;
+  for (const who2 of ['Employee signature', 'Supervisor signature']) {
+    L(M, y, M + 310, y, 0.8); L(M + 340, y, PW - M, y, 0.8);
+    T(M, y + 12, who2, { size: 8.5, gray: 0.3 }); T(M + 340, y + 12, 'Date', { size: 8.5, gray: 0.3 });
+    y += 48;
+  }
+  T(M, y, `Each session is rounded up to the next 15 minutes. Generated ${longDay(new Date())}.`, { size: 8, gray: 0.35 });
+
+  // footer on every page
+  pages.forEach((p, i) => {
+    ops = p;
+    T(M, PH - 24, `Timesheet - ${monthLabel(mk)}${who}`, { size: 8, gray: 0.45 });
+    T(PW - M, PH - 24, `Page ${i + 1} of ${pages.length}`, { size: 8, gray: 0.45, align: 'right' });
+  });
+
+  // assemble the file
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+  const kids = [];
+  for (const p of pages) {
+    const content = p.join('\n');
+    objs.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+    const cn = objs.length;
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cn} 0 R >>`);
+    kids.push(`${objs.length} 0 R`);
+  }
+  objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+  const d = new Date();
+  objs.push(`<< /Title ${pdfStr(toWin(fileBase(mk)))} /Author ${pdfStr(toWin(s.name || ''))} /Producer (Daily Task List) /CreationDate (D:${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}) >>`);
+  let out = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
+  const offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info ${objs.length} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  const bytes = new Uint8Array(out.length);
+  for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+  return new Blob([bytes], { type: 'application/pdf' });
+}
+
+/* ---------- files and email ---------- */
 async function saveFile(name, blob) {
   if (SANDBOXED) {
     if (!downloads) { toast('Downloads aren’t available here.'); return 'error'; }
@@ -996,7 +1005,8 @@ async function saveFile(name, blob) {
     catch (e) {
       const code = e && e.code;
       if (code === 'declined') return 'declined';
-      toast(code === 'host_unavailable' ? 'This app can’t save files. Open this page in a browser to download.' : 'Couldn’t save the file.');
+      toast(code === 'host_unavailable' ? 'This app can’t save files. Open this page in a browser to download.'
+        : code === 'extension_not_enabled' ? 'PDF downloads are turned off here. Open this page in a browser to get the PDF.' : 'Couldn’t save the file.');
       return 'error';
     }
   }
@@ -1006,20 +1016,14 @@ async function saveFile(name, blob) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
   return 'saved';
 }
-async function downloadExcel() {
-  const mk = viewMonth; await loadMonth(mk);
-  const r = await saveFile(fileBase(mk) + '.xlsx', buildXlsx(mk));
-  if (r === 'saved') toast('Excel timesheet downloaded');
+function markExported(mk) {
+  if (!app.exported.includes(mk)) { app.exported = [...app.exported, mk].slice(-24); saveApp(); }
+  renderBanner();
 }
-async function printMonth() {
-  const mk = viewMonth; await loadMonth(mk);
-  if (SANDBOXED) {
-    const r = await saveFile(fileBase(mk) + '.html', new Blob([reportDoc(mk)], { type: 'text/html' }));
-    if (r === 'saved') toast('Saved a printable timesheet. Open it to print or save as PDF.');
-    return;
-  }
-  $('#print-area').innerHTML = reportHTML(mk);
-  window.print();
+async function downloadPdf(mk) {
+  await loadMonth(mk);
+  const r = await saveFile(fileBase(mk) + '.pdf', buildPdf(mk));
+  if (r === 'saved') { toast('Timesheet PDF downloaded'); markExported(mk); }
 }
 function emailText(mk) {
   const { days, total } = summarize(mk); const s = app.settings;
@@ -1027,12 +1031,12 @@ function emailText(mk) {
   const lines = ['Hi,', '', `Here is my timesheet for ${monthLabel(mk)}.`, '',
     `Total: ${dec(total)} hours over ${plural(days.length, 'day')} (${s.shift}-hour shift).`, '',
     ...days.map(([dk, list]) => `${dayLabel(dk)}: ${dec(sumMins(list))} h`), '',
-    `The full timesheet is attached (${fileBase(mk)}.xlsx).`, '', 'Thanks,', s.name || ''];
+    `The timesheet PDF is attached (${fileBase(mk)}.pdf).`, '', 'Thanks,', s.name || ''];
   return { subject, body: lines.join('\n').trim() };
 }
 const mailtoHref = (to, subject, body) => `mailto:${encodeURIComponent(to.trim()).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
 function canShareFiles() {
-  try { return !SANDBOXED && !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 't.xlsx', { type: XLSX_MIME })] }); } catch (_) { return false; }
+  try { return !SANDBOXED && !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 't.pdf', { type: 'application/pdf' })] }); } catch (_) { return false; }
 }
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); toast('Copied'); return; } catch (_) {}
@@ -1041,20 +1045,20 @@ async function copyText(t) {
   let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
   ta.remove(); toast(ok ? 'Copied' : 'Couldn’t copy. Select the text and copy it yourself.');
 }
-async function openSend() {
-  const mk = viewMonth; await loadMonth(mk);
+async function openSend(mk) {
+  await loadMonth(mk);
   const { days, total } = summarize(mk); const share = canShareFiles();
   const txt = () => emailText(mk);
-  const fname = fileBase(mk) + '.xlsx';
+  const fname = fileBase(mk) + '.pdf';
   openDialog({
     title: `Send ${monthLabel(mk)} timesheet`,
-    body: `<p>${dec(total)} hours over ${plural(days.length, 'day')}.</p>
+    body: `<p>${dec(total)} hours over ${plural(days.length, 'day')}, as a PDF.</p>
       <div class="field"><label for="dlg-boss">Boss's email</label><input id="dlg-boss" type="email" autocomplete="off" placeholder="boss@company.com" value="${esc(app.settings.boss)}"></div>
-      ${share ? `<div class="send-opt"><button type="button" class="btn btn-primary" data-dlg="share">Share with the spreadsheet attached</button>
-        <p class="small muted">Opens your share menu with the Excel file attached. Pick Mail, put in your boss's email and send.</p></div>` : ''}
-      <div class="send-opt"><div class="btn-row" style="margin-top:0"><button type="button" class="btn${share ? '' : ' btn-primary'}" data-dlg="download">Download Excel</button>
+      ${share ? `<div class="send-opt"><button type="button" class="btn btn-primary" data-dlg="share">Share with the PDF attached</button>
+        <p class="small muted">Opens your share menu with the PDF attached. Pick Mail, put in your boss's email and send.</p></div>` : ''}
+      <div class="send-opt"><div class="btn-row" style="margin-top:0"><button type="button" class="btn${share ? '' : ' btn-primary'}" data-dlg="download">Download PDF</button>
         <a class="btn" id="mail-link" href="#">Open new email</a></div>
-        <p class="small muted">Download the file, then open a new email and attach “${esc(fname)}”. If no email opens, send it to <b id="boss-txt"></b> from your email app.</p></div>
+        <p class="small muted">Download the PDF, then open a new email and attach “${esc(fname)}”. If no email opens, send it to <b id="boss-txt"></b> from your email app.</p></div>
       <details><summary>Message text</summary><pre class="msg" id="msg-pre"></pre></details>`,
     actions: [{ act: 'copy', label: 'Copy message', cls: 'btn-ghost left' }, { act: 'done', label: 'Done', cls: 'btn-primary', primary: true }],
     onOpen: d => {
@@ -1071,11 +1075,12 @@ async function openSend() {
     onAct: act => {
       if (act === 'share') {
         const { subject, body } = txt();
-        const file = new File([buildXlsx(mk)], fname, { type: XLSX_MIME });
-        navigator.share({ files: [file], title: subject, text: body }).catch(e => { if (!e || e.name !== 'AbortError') toast('Couldn’t open sharing. Use Download Excel instead.'); });
+        const file = new File([buildPdf(mk)], fname, { type: 'application/pdf' });
+        navigator.share({ files: [file], title: subject, text: body }).then(() => markExported(mk))
+          .catch(e => { if (!e || e.name !== 'AbortError') toast('Couldn’t open sharing. Use Download PDF instead.'); });
         return false;
       }
-      if (act === 'download') { saveFile(fname, buildXlsx(mk)).then(r => { if (r === 'saved') toast('Downloaded. Now open a new email and attach it.'); }); return false; }
+      if (act === 'download') { saveFile(fname, buildPdf(mk)).then(r => { if (r === 'saved') { toast('Downloaded. Now open a new email and attach it.'); markExported(mk); } }); return false; }
       if (act === 'copy') { const { subject, body } = txt(); copyText(`Subject: ${subject}\n\n${body}`); return false; }
       flushApp();
     }
@@ -1130,7 +1135,10 @@ document.addEventListener('click', e => {
   const act = t.closest('[data-act]');
   if (act && !act.disabled) {
     const id = act.dataset.id; const task = app.tasks.find(x => x.id === id);
-    if (act.dataset.act === 'start') startFromTodo(id);
+    if (act.dataset.act === 'pdf-prev') downloadPdf(prevMonthKey());
+    else if (act.dataset.act === 'send-prev') openSend(prevMonthKey());
+    else if (act.dataset.act === 'dismiss-prev') markExported(prevMonthKey());
+    else if (act.dataset.act === 'start') startFromTodo(id);
     else if (act.dataset.act === 'stop') requestStop();
     else if (act.dataset.act === 'toggle' && task) { task.done = act.checked; saveApp(); renderTodo(); }
     else if (act.dataset.act === 'del-task' && task) {
@@ -1151,9 +1159,8 @@ document.addEventListener('input', e => {
 $('#clear-done').addEventListener('click', () => { app.tasks = app.tasks.filter(t => !t.done); saveApp(); renderTodo(); });
 $('#prev-month').addEventListener('click', () => { const d = parseD(viewMonth + '-01'); d.setMonth(d.getMonth() - 1); viewMonth = dkey(d).slice(0, 7); renderMonth(); });
 $('#next-month').addEventListener('click', () => { const d = parseD(viewMonth + '-01'); d.setMonth(d.getMonth() + 1); const k = dkey(d).slice(0, 7); if (k <= todayMonth()) { viewMonth = k; renderMonth(); } });
-$('#btn-excel').addEventListener('click', downloadExcel);
-$('#btn-print').addEventListener('click', printMonth);
-$('#btn-email').addEventListener('click', openSend);
+$('#btn-pdf').addEventListener('click', () => downloadPdf(viewMonth));
+$('#btn-email').addEventListener('click', () => openSend(viewMonth));
 $('#btn-add-missed').addEventListener('click', addMissed);
 $('#btn-backup').addEventListener('click', backup);
 $('#restore-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) restore(f); e.target.value = ''; });
@@ -1174,7 +1181,7 @@ async function refreshFromCloud() {
   try {
     const snap = await cloud.ref('app').get();
     if (snap.exists && !appTimer && !busy.app) { app = normApp(clone(snap.data())); LS.set('app', app); }
-    await Promise.all([...new Set([todayMonth(), viewMonth])].map(k => loadMonth(k, true)));
+    await Promise.all([...new Set([todayMonth(), viewMonth, prevMonthKey()])].map(k => loadMonth(k, true)));
     render(); renderSettings();
   } catch (e) { console.warn('refresh', e); }
 }
@@ -1196,7 +1203,7 @@ async function initCloud() {
           if (snap.exists) { app = normApp(clone(snap.data())); LS.set('app', app); }
           cloud = { ref };
           if (!snap.exists && hadLocal) cloudWrite('app', app);
-          await Promise.all([...new Set([todayMonth(), viewMonth])].map(k => loadMonth(k)));
+          await Promise.all([...new Set([todayMonth(), viewMonth, prevMonthKey()])].map(k => loadMonth(k)));
         }
       }
     }
