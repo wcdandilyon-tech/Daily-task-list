@@ -1,0 +1,1213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Daily Task List</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Task List">
+<meta name="theme-color" content="#e7e4df">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a personal timesheet that ends up on a boss's desk
+   IDEA a punch-clock time card: stamp in, stamp out, the card fills by the quarter hour
+   PICTURE the shift strip: 8 hours drawn as 32 quarter-hour cells that fill as sessions are logged
+   COLOUR stone ground, black ink, brick red for the punch key and live time, white card panels
+   TYPE Schibsted Grotesk 700 for titles and figures, Schibsted Grotesk 400 for text
+   LAYOUT laptop: punch clock + to-do left, shift strip + today's log right, month sheet full width below;
+          phone: shift strip, punch clock, to-do, today's log, month sheet */
+:root{
+  color-scheme:light;
+  --bg:#e7e4df;--panel:#ffffff;--ink:#141210;--muted:#5d5852;--line:#d3cec6;--soft:#f2f0ec;
+  --brick:#c8371e;--brick-hover:#ad2d17;--brick-soft:#f7e0d9;--tone2:#3b3631;--ok:#24733f;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#171513;--panel:#221f1c;--ink:#efebe5;--muted:#a9a29a;--line:#3b3631;--soft:#2b2723;
+    --brick:#e5563b;--brick-hover:#f06a50;--brick-soft:#45231c;--tone2:#cfc7bd;--ok:#6fcf8f;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#171513;--panel:#221f1c;--ink:#efebe5;--muted:#a9a29a;--line:#3b3631;--soft:#2b2723;
+  --brick:#e5563b;--brick-hover:#f06a50;--brick-soft:#45231c;--tone2:#cfc7bd;--ok:#6fcf8f;
+}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:700;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,46px)}
+h2{font-size:22px}
+h3{font-size:17px;letter-spacing:-.01em}
+p{margin:0}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+button,input,textarea,select{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap;line-height:1.1}
+.btn:hover{border-color:var(--ink)}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,.entry:focus-visible,.e-row:focus-visible{outline:3px solid color-mix(in srgb,var(--brick) 50%,transparent);outline-offset:2px}
+.btn-primary{background:var(--brick);border-color:var(--brick);color:#fff}
+.btn-primary:hover{background:var(--brick-hover);border-color:var(--brick-hover)}
+.btn-big{min-height:56px;font-size:18px;padding:0 30px;border-radius:12px}
+.btn-sm{min-height:36px;padding:0 12px;font-size:14px;border-radius:8px}
+.btn-ghost{background:transparent}
+.btn-link{border:0;background:none;color:var(--muted);text-decoration:underline;padding:0 6px;min-height:44px;cursor:pointer;font-weight:500}
+.btn-link:hover{color:var(--ink)}
+.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+.danger{color:var(--brick)}
+input[type=text],input[type=email],input[type=number],input[type=date],input[type=time],input:not([type]),textarea{width:100%;font-size:16px;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+input:hover,textarea:hover{border-color:var(--muted)}
+textarea{resize:vertical;min-height:84px;line-height:1.45}
+label,.lbl{font-weight:600;font-size:15px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.2vw,24px)}
+.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+
+/* header */
+.top{padding-bottom:0}
+.top-row{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+.today-line{margin-top:8px;color:var(--muted);font-size:17px}
+.top-side{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.status{font-size:14px;color:var(--muted);display:inline-flex;align-items:center;gap:7px}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.status[data-state="loading"]::before{background:var(--muted)}
+.status[data-state="error"]::before{background:var(--brick)}
+
+/* work area */
+.work-grid{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.col{display:flex;flex-direction:column;gap:20px}
+@media (min-width:900px){.work-grid{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}.todo,.log{flex:1 1 auto}}
+@media (max-width:899px){.col{display:contents}.shift{order:1}.clock{order:2}.todo{order:3}.log{order:4}}
+
+/* punch clock */
+.clock{border-width:1.5px}
+.clock.running{border-color:var(--brick);box-shadow:inset 0 0 0 1px var(--brick)}
+.clock h2{margin-bottom:14px}
+.clock-head{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--brick)}
+.live-dot{width:10px;height:10px;border-radius:50%;background:var(--brick);animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.2}}
+.clock-task{font-size:22px;font-weight:700;margin-top:4px;letter-spacing:-.01em;overflow-wrap:anywhere}
+.clock-time{font-size:clamp(52px,7vw,76px);font-weight:700;letter-spacing:-.03em;line-height:1;margin:14px 0 8px}
+.clock-sub{color:var(--muted);margin-bottom:16px}
+.clock-sub b{color:var(--ink)}
+.start-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.start-row input{flex:999 1 220px;min-height:56px}
+.start-row .btn{flex:1 0 auto}
+.clock textarea{margin-top:6px}
+.clock-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+.clock-actions .btn-primary{flex:1 1 auto}
+.hint{font-size:14px;color:var(--muted);margin-top:12px}
+.warn{background:var(--brick-soft);border-radius:10px;padding:10px 12px;font-size:15px;margin-bottom:14px}
+
+/* shift strip */
+.shift-top{display:flex;justify-content:space-between;align-items:flex-end;gap:8px 16px;flex-wrap:wrap;margin-bottom:18px}
+.shift-figure{font-size:clamp(40px,5vw,56px);font-weight:700;letter-spacing:-.03em;line-height:.95;white-space:nowrap}
+.shift-figure small{font-size:18px;font-weight:500;color:var(--muted);letter-spacing:0;margin-left:6px}
+.strip{display:flex;gap:6px}
+.hr{flex:1 1 0;display:flex;flex-direction:column;gap:5px}
+.hr .cells{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+.hr i{display:block;height:46px;border-radius:3px;background:var(--soft);border:1px solid var(--line)}
+.hr i.s0{background:var(--brick);border-color:var(--brick)}
+.hr i.s1{background:var(--tone2);border-color:var(--tone2)}
+.hr i.live{background:repeating-linear-gradient(135deg,var(--brick) 0 4px,var(--brick-soft) 4px 8px);border-color:var(--brick)}
+.hr i.off{visibility:hidden}
+.hr.ot i:not(.s0):not(.s1):not(.live){border-style:dashed;background:transparent}
+.hr span{font-size:13px;color:var(--muted);text-align:right;line-height:1}
+.hr.ot span{color:var(--brick)}
+.shift-note{margin-top:14px;font-size:15px}
+
+/* lists */
+.plain{list-style:none;margin:0;padding:0}
+.entry{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 14px;padding:12px 4px;border-top:1px solid var(--line);cursor:pointer;border-radius:4px}
+.entry:hover{background:var(--soft)}
+.entry.now{cursor:default;background:var(--brick-soft)}
+.e-time{font-size:14px;color:var(--muted);white-space:nowrap;padding-top:2px}
+.e-main b{display:block;font-weight:600;overflow-wrap:anywhere}
+.e-notes{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere;white-space:pre-line}
+.e-notes.missing{color:var(--brick);font-style:italic}
+.e-dur{font-weight:700;white-space:nowrap}
+.empty{color:var(--muted);padding:14px 0;border-top:1px solid var(--line)}
+@media (max-width:600px){.entry{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"main dur" "time time"}.e-main{grid-area:main}.e-dur{grid-area:dur}.e-time{grid-area:time;padding-top:0}}
+.log h2{margin-bottom:12px}
+.todo-form{display:flex;gap:8px;margin:14px 0}
+.todo-form input{flex:1 1 auto}
+.todo-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.todo-item input[type=checkbox]{width:22px;height:22px;accent-color:var(--brick);flex:none;margin:0;cursor:pointer}
+.todo-item label{flex:1 1 auto;font-weight:500;overflow-wrap:anywhere;cursor:pointer}
+.todo-item.done label{text-decoration:line-through;color:var(--muted)}
+.todo-item.is-active label{color:var(--brick);font-weight:700}
+.todo-time{font-size:14px;color:var(--muted);white-space:nowrap}
+.icon-btn{width:36px;height:36px;flex:none;border:0;background:none;color:var(--muted);font-size:22px;line-height:1;border-radius:8px;cursor:pointer}
+.icon-btn:hover{background:var(--soft);color:var(--ink)}
+.todo-foot{display:flex;justify-content:flex-end}
+
+/* month sheet */
+.month{background:var(--panel);border-top:1px solid var(--line);margin-top:clamp(20px,3vw,40px)}
+.month-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px 20px}
+.month-nav{display:flex;align-items:center;gap:6px}
+.month-nav h2{font-size:clamp(28px,3.6vw,38px);min-width:8.2em;text-align:center}
+.nav-btn{width:44px;height:44px;padding:0;font-size:22px}
+.month-actions{display:flex;gap:8px;flex-wrap:wrap}
+.figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px 20px;margin:24px 0}
+.fig-item{border-top:3px solid var(--ink);padding-top:8px}
+.fig-item.accent{border-top-color:var(--brick)}
+.fig-item b{display:block;font-size:clamp(28px,3.2vw,36px);font-weight:700;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+.fig-item span{color:var(--muted);font-size:14px}
+.scroll{overflow-x:auto}
+table.ts{width:100%;border-collapse:collapse;font-size:15px}
+.ts th,.ts td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.ts thead th{font-size:13px;color:var(--muted);font-weight:600;border-bottom:2px solid var(--ink)}
+.ts .num{text-align:right;white-space:nowrap}
+.ts .day-row th{background:var(--bg);padding-top:12px;padding-bottom:8px}
+.dr{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:15px}
+.dr span:last-child{font-weight:600}
+.dr small{font-weight:500;color:var(--muted)}
+.dr .over{color:var(--brick)}
+.ts tr.e-row{cursor:pointer}
+.ts tr.e-row:hover{background:var(--soft)}
+.ts td.t-time{white-space:nowrap;color:var(--muted)}
+.ts td.t-task{font-weight:600;overflow-wrap:anywhere}
+.ts td.t-notes{overflow-wrap:anywhere;white-space:pre-line}
+.ts td.t-notes.missing{color:var(--brick);font-style:italic}
+.ts tfoot td,.ts tfoot th{font-weight:700;font-size:17px;border-top:2px solid var(--ink);border-bottom:0}
+.sheet-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+@media (max-width:640px){
+  .month-nav{width:100%;justify-content:space-between}
+  .month-nav h2{min-width:0}
+  .month-actions{width:100%}
+  .month-actions .btn{flex:1 1 auto;padding:0 10px}
+  table.ts,.ts tbody,.ts tfoot{display:block}
+  .ts thead{display:none}
+  .ts tr.day-row,.ts tr.day-row th{display:block}
+  .ts tr.e-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"task hrs" "notes notes" "time time";padding:10px 4px;border-bottom:1px solid var(--line)}
+  .ts tr.e-row td{border:0;padding:1px 0}
+  .ts td.t-task{grid-area:task}
+  .ts td.num{grid-area:hrs}
+  .ts td.t-notes{grid-area:notes}
+  .ts td.t-time{grid-area:time;font-size:14px}
+  .ts tfoot tr{display:flex;justify-content:space-between;padding:12px 4px;border-top:2px solid var(--ink)}
+  .ts tfoot td,.ts tfoot th{border:0;padding:0}
+}
+
+/* settings */
+.settings-grid{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:900px){.settings-grid{grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,4fr)}}
+.settings h2{margin-bottom:8px}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.field-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 14px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.rules{margin:10px 0 0;padding-left:18px;color:var(--muted);font-size:15px}
+.foot{padding-top:0;color:var(--muted);font-size:14px}
+
+/* dialog */
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);background:var(--panel);color:var(--ink);box-shadow:0 18px 40px rgba(0,0,0,.28)}
+dialog::backdrop{background:rgba(20,18,16,.55)}
+.dlg-body{padding:22px 22px 8px}
+.dlg-body h2{margin-bottom:12px}
+.dlg-body>p{margin-bottom:14px}
+.dlg-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;padding:8px 22px 22px}
+.dlg-actions .left{margin-right:auto}
+.stepper{display:flex;align-items:center;gap:8px;min-height:48px}
+.stepper output{min-width:3.4em;text-align:center;font-size:24px;font-weight:700}
+.send-opt{border-top:1px solid var(--line);padding:14px 0}
+.send-opt p{margin-top:8px}
+pre.msg{white-space:pre-wrap;font:14px/1.45 inherit;background:var(--soft);border-radius:10px;padding:12px;margin:8px 0 0;max-height:200px;overflow:auto}
+details summary{cursor:pointer;font-weight:600;padding:6px 0}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translate(-50%,16px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;display:flex;gap:14px;align-items:center;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;width:max-content;max-width:calc(100vw - 32px);z-index:20;font-weight:500}
+.toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:4px;min-height:32px}
+@media (prefers-reduced-motion:reduce){.live-dot{animation:none}.toast{transition:none}}
+
+/* printing */
+#print-area{display:none}
+@media print{
+  :root{color-scheme:light}
+  body{background:#fff}
+  body>*:not(#print-area){display:none!important}
+  #print-area{display:block!important}
+}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap top-row">
+    <div>
+      <h1>Daily Task List</h1>
+      <p class="today-line" id="today-line"></p>
+    </div>
+    <div class="top-side">
+      <span class="status" id="status" data-state="loading">Loading…</span>
+      <a class="btn btn-sm btn-ghost" href="#settings">Settings</a>
+    </div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap work-grid">
+    <div class="col">
+      <section class="card clock" id="clock" aria-label="Punch clock"></section>
+      <section class="card todo" aria-labelledby="todo-h">
+        <div class="card-head"><h2 id="todo-h">To-do list</h2><span class="small muted">Press Start when you begin one</span></div>
+        <form class="todo-form" id="todo-form" autocomplete="off">
+          <label for="todo-input" class="sr-only">New task</label>
+          <input id="todo-input" maxlength="120" placeholder="Add a task, e.g. Restock shelves">
+          <button class="btn" type="submit">Add</button>
+        </form>
+        <ul class="plain" id="todo-list"></ul>
+        <div class="todo-foot"><button type="button" class="btn-link" id="clear-done" hidden>Clear finished tasks</button></div>
+      </section>
+    </div>
+    <div class="col">
+      <section class="card shift" aria-labelledby="shift-h">
+        <div class="shift-top">
+          <div><h2 id="shift-h">Today's shift</h2><p class="small muted" id="shift-sub">Each block is 15 minutes</p></div>
+          <div class="shift-figure" id="shift-figure">0:00<small>of 8:00</small></div>
+        </div>
+        <div class="strip" id="strip" role="img" aria-label="Shift progress"></div>
+        <p class="shift-note" id="shift-note"></p>
+      </section>
+      <section class="card log" aria-labelledby="log-h">
+        <div class="card-head"><h2 id="log-h">What I did today</h2><span class="small muted">Tap an entry to change it</span></div>
+        <ol class="plain" id="today-list"></ol>
+      </section>
+    </div>
+  </div>
+</main>
+
+<section class="band month" id="month" aria-labelledby="month-title">
+  <div class="wrap">
+    <div class="month-head">
+      <div class="month-nav">
+        <button class="btn nav-btn" type="button" id="prev-month" aria-label="Previous month">‹</button>
+        <h2 id="month-title">Month</h2>
+        <button class="btn nav-btn" type="button" id="next-month" aria-label="Next month">›</button>
+      </div>
+      <div class="month-actions">
+        <button class="btn" type="button" id="btn-excel">Download Excel</button>
+        <button class="btn" type="button" id="btn-print">Print</button>
+        <button class="btn btn-primary" type="button" id="btn-email">Email to boss</button>
+      </div>
+    </div>
+    <div class="figures" id="month-figures"></div>
+    <div class="scroll" id="month-sheet"></div>
+    <div class="sheet-foot">
+      <p class="small muted">Every session is rounded up to the next 15 minutes: 1–15 min counts as 0:15, 16–30 as 0:30, 31–45 as 0:45, 46–60 as 1:00.</p>
+      <button class="btn btn-ghost" type="button" id="btn-add-missed">+ Add a missed entry</button>
+    </div>
+  </div>
+</section>
+
+<section class="band settings" id="settings" aria-labelledby="settings-h">
+  <div class="wrap settings-grid">
+    <div>
+      <h2 id="settings-h">Settings</h2>
+      <p class="muted">Your name and your boss's email go on the timesheet and the email.</p>
+    </div>
+    <form id="settings-form" autocomplete="on">
+      <div class="field"><label for="set-name">Your name</label><input id="set-name" maxlength="80" autocomplete="name" placeholder="First and last name"></div>
+      <div class="field"><label for="set-boss">Boss's email</label><input id="set-boss" type="email" maxlength="200" autocomplete="off" placeholder="boss@company.com"></div>
+      <div class="field"><label for="set-shift">Shift length (hours)</label><input id="set-shift" type="number" min="1" max="24" step="0.25" inputmode="decimal"></div>
+    </form>
+    <div>
+      <h3>Backup</h3>
+      <p class="muted small" id="storage-note"></p>
+      <div class="btn-row">
+        <button class="btn" type="button" id="btn-backup">Download backup</button>
+        <label class="btn" for="restore-file">Restore backup</label>
+        <input type="file" id="restore-file" accept=".json,application/json" class="sr-only">
+      </div>
+    </div>
+  </div>
+</section>
+<footer class="band foot"><div class="wrap">Daily Task List · time is rounded up to the next quarter hour</div></footer>
+
+<dialog id="dlg" aria-labelledby="dlg-title"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="print-area"></div>
+<datalist id="task-suggest"></datalist>
+<noscript><p class="band">This page needs JavaScript turned on.</p></noscript>
+
+<script>
+{
+'use strict';
+/* ---------- environment ---------- */
+const HAS_RUNTIME = !!(window.claude && typeof window.claude.use === 'function');
+let FRAMED = false;
+try { FRAMED = window.self !== window.top; } catch (_) { FRAMED = true; }
+const SANDBOXED = HAS_RUNTIME && FRAMED; // inside the Claude viewer: print/share are blocked
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESC[c]);
+const pad = n => String(n).padStart(2, '0');
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const DOW_LONG = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const dkey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseD = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d || 1); };
+const monthLabel = mk => { const d = parseD(mk); return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
+const dayLabel = k => { const d = parseD(k); return `${DOW[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`; };
+const longDay = d => `${DOW_LONG[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+const clock = ms => { const d = new Date(ms); let h = d.getHours(); const ap = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; return `${h}:${pad(d.getMinutes())} ${ap}`; };
+/* Round UP to the next 15 minutes (whole minutes; anything under 15 counts as 15). */
+const roundUp = ms => Math.max(15, Math.ceil(Math.floor(Math.max(0, ms) / 60000) / 15) * 15);
+const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
+const dec = m => (m / 60).toFixed(2);
+const hms = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
+const fmtDiff = m => m === 0 ? '0:00' : (m > 0 ? '+' : '−') + hm(Math.abs(m));
+const sumMins = list => list.reduce((s, e) => s + e.mins, 0);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const clone = v => JSON.parse(JSON.stringify(v));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const isMonthKey = k => /^\d{4}-\d{2}$/.test(k);
+const isDayKey = k => /^\d{4}-\d{2}-\d{2}$/.test(k) && !isNaN(parseD(k));
+
+/* ---------- state ---------- */
+const LS = {
+  get(k) { try { const v = localStorage.getItem('dtl:' + k); return v ? JSON.parse(v) : null; } catch (_) { return null; } },
+  set(k, v) { try { localStorage.setItem('dtl:' + k, JSON.stringify(v)); } catch (_) {} }
+};
+const defaultApp = () => ({ v: 1, settings: { name: '', boss: '', shift: 8 }, tasks: [], active: null, months: [] });
+function normApp(a) {
+  const d = defaultApp();
+  if (!a || typeof a !== 'object') return d;
+  const s = { ...d.settings, ...(a.settings && typeof a.settings === 'object' ? a.settings : {}) };
+  s.name = String(s.name || ''); s.boss = String(s.boss || '');
+  s.shift = Math.min(24, Math.max(1, +s.shift || 8));
+  return {
+    v: 1, settings: s,
+    tasks: Array.isArray(a.tasks) ? a.tasks.filter(t => t && t.id && typeof t.text === 'string').map(t => ({ id: String(t.id), text: t.text, done: !!t.done })) : [],
+    active: a.active && typeof a.active.start === 'number' ? { task: String(a.active.task || 'Work session'), taskId: a.active.taskId || null, notes: String(a.active.notes || ''), start: a.active.start } : null,
+    months: Array.isArray(a.months) ? [...new Set(a.months.filter(isMonthKey))].sort() : []
+  };
+}
+function normMonth(m) {
+  const list = m && Array.isArray(m.entries) ? m.entries : [];
+  return { entries: list.filter(e => e && e.id && isDayKey(e.date) && Number.isFinite(e.mins) && e.mins > 0).map(e => ({
+    id: String(e.id), date: e.date, task: String(e.task || 'Work session'), notes: String(e.notes || ''),
+    start: Number.isFinite(e.start) ? e.start : null, end: Number.isFinite(e.end) ? e.end : null,
+    mins: Math.round(e.mins), created: Number.isFinite(e.created) ? e.created : 0, ...(e.edited ? { edited: true } : {})
+  })) };
+}
+let app = normApp(LS.get('app'));
+const months = {};
+function month(mk) {
+  if (!months[mk]) months[mk] = normMonth(LS.get('m-' + mk));
+  return months[mk];
+}
+const todayMonth = () => dkey().slice(0, 7);
+let viewMonth = todayMonth();
+let ready = !HAS_RUNTIME;
+let cloud = null;          // { ref(key) } when saving to the Claude account
+let cloudError = false;
+let downloads = null;      // Claude downloads capability, when inside the viewer
+const loadedMonths = new Set();
+const loadingMonths = new Map();
+const pending = {}, busy = {};
+
+/* ---------- saving ---------- */
+function cloudWrite(key, value) {
+  if (!cloud) return;
+  pending[key] = clone(value);
+  if (!busy[key]) flush(key);
+}
+async function flush(key) {
+  busy[key] = true;
+  while (key in pending) {
+    const v = pending[key]; delete pending[key];
+    for (let tries = 0; ; tries++) {
+      try { await cloud.ref(key).set(v); if (cloudError) { cloudError = false; setStatus(); } break; }
+      catch (e) {
+        const code = e && e.code;
+        if ((code === 'unavailable' || code === 'resource_exhausted' || !code) && tries < 2) { await sleep(700 + Math.random() * 1300); continue; }
+        cloudError = true; setStatus();
+        toast(code === 'quota_exceeded' ? 'Your account storage is full. Download a backup.' : 'Couldn’t save to your account. It’s kept on this device for now.');
+        break;
+      }
+    }
+  }
+  busy[key] = false;
+}
+let appTimer = 0;
+function saveApp(soon) {
+  LS.set('app', app);
+  if (!cloud) return;
+  clearTimeout(appTimer);
+  if (soon) appTimer = setTimeout(() => cloudWrite('app', app), 800);
+  else cloudWrite('app', app);
+}
+function flushApp() { if (appTimer) { clearTimeout(appTimer); appTimer = 0; if (cloud) cloudWrite('app', app); } }
+function saveMonth(mk) {
+  const m = month(mk);
+  LS.set('m-' + mk, m);
+  if (m.entries.length && !app.months.includes(mk)) { app.months = [...app.months, mk].sort(); saveApp(); }
+  cloudWrite('m-' + mk, m);
+}
+async function loadMonth(mk, force) {
+  if (!cloud) return;
+  if (loadedMonths.has(mk) && !force) return;
+  if (loadingMonths.has(mk)) return loadingMonths.get(mk);
+  const p = (async () => {
+    try {
+      const snap = await cloud.ref('m-' + mk).get();
+      const key = 'm-' + mk;
+      if (busy[key] || key in pending) return;
+      if (snap.exists) { months[mk] = normMonth(clone(snap.data())); LS.set(key, months[mk]); }
+      else if (month(mk).entries.length) cloudWrite(key, month(mk));
+    } catch (e) { console.warn('load month', mk, e); }
+    finally { loadedMonths.add(mk); loadingMonths.delete(mk); }
+  })();
+  loadingMonths.set(mk, p);
+  return p;
+}
+const sortKey = e => e.start ?? (parseD(e.date).getTime() + 86399000);
+function sortEntries(list) { list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (sortKey(a) - sortKey(b)) || (a.created - b.created)); }
+async function addEntry(e) {
+  const mk = e.date.slice(0, 7);
+  await loadMonth(mk);
+  const m = month(mk);
+  m.entries.push(e); sortEntries(m.entries); saveMonth(mk);
+}
+function findEntry(id) {
+  for (const mk of Object.keys(months)) {
+    const e = months[mk].entries.find(x => x.id === id);
+    if (e) return { e, mk };
+  }
+  return null;
+}
+function removeEntry(id) {
+  const f = findEntry(id); if (!f) return null;
+  const m = month(f.mk); m.entries = m.entries.filter(x => x.id !== id); saveMonth(f.mk);
+  return f.e;
+}
+
+/* ---------- timer ---------- */
+function startTask(text, taskId) {
+  if (!ready) { toast('Still loading your saved time…'); return; }
+  if (app.active) return;
+  app.active = { task: (text || '').trim() || 'Work session', taskId: taskId || null, notes: '', start: Date.now() };
+  saveApp();
+  render();
+  const n = $('#notes'); if (n && matchMedia('(min-width:900px)').matches) n.focus();
+}
+function requestStop(then) {
+  const a = app.active;
+  if (!a) { if (then) then(); return; }
+  const end = Date.now();
+  const typed = (($('#notes') && $('#notes').value) ?? a.notes ?? '').trim();
+  const finish = notes => { commitStop(a, end, notes).then(() => { if (then) then(); }); };
+  if (typed) finish(typed); else askNotes(a, end, finish);
+}
+async function commitStop(a, end, notes) {
+  if (!app.active || app.active.start !== a.start) return;
+  const e = { id: newId(), date: dkey(new Date(a.start)), task: a.task, notes, start: a.start, end, mins: roundUp(end - a.start), created: Date.now() };
+  app.active = null; saveApp();
+  await addEntry(e);
+  render();
+  toast(`Saved ${hm(e.mins)} for “${e.task}”`, { label: 'Edit', fn: () => editEntry(e.id) });
+}
+function startFromTodo(id) {
+  const t = app.tasks.find(x => x.id === id); if (!t) return;
+  if (app.active && app.active.taskId === id) return;
+  if (app.active) requestStop(() => startTask(t.text, id)); else startTask(t.text, id);
+}
+
+/* ---------- dialogs ---------- */
+const dlg = $('#dlg');
+let dlgHandler = null;
+function openDialog({ title, body, actions, onAct, onOpen }) {
+  dlg.innerHTML = `<form class="dlg" novalidate><div class="dlg-body"><h2 id="dlg-title">${esc(title)}</h2>${body}</div>
+    <div class="dlg-actions">${actions.map(a => `<button type="${a.primary ? 'submit' : 'button'}" class="btn ${a.cls || ''}" data-dlg="${a.act}">${esc(a.label)}</button>`).join('')}</div></form>`;
+  dlgHandler = onAct || null;
+  if (!dlg.open) dlg.showModal();
+  if (onOpen) onOpen(dlg);
+}
+function closeDialog() { dlgHandler = null; if (dlg.open) dlg.close(); }
+function runDlg(act, btn) {
+  const h = dlgHandler;
+  const r = h ? h(act, dlg, btn) : undefined;
+  if (r !== false && dlgHandler === h) closeDialog();
+}
+dlg.addEventListener('click', e => {
+  if (e.target === dlg) { runDlg('cancel'); return; }
+  const b = e.target.closest('[data-dlg]');
+  if (b && b.type !== 'submit') { e.preventDefault(); runDlg(b.dataset.dlg, b); }
+});
+dlg.addEventListener('submit', e => {
+  e.preventDefault();
+  const b = e.submitter && e.submitter.dataset.dlg ? e.submitter : dlg.querySelector('button[type=submit]');
+  runDlg(b ? b.dataset.dlg : 'ok', b);
+});
+dlg.addEventListener('cancel', e => { e.preventDefault(); runDlg('cancel'); });
+
+function stepperHTML(mins) {
+  return `<div class="field"><span class="lbl" id="f-mins-l">Time</span>
+    <div class="stepper" role="group" aria-labelledby="f-mins-l">
+      <button type="button" class="btn btn-sm" data-step="-15" aria-label="15 minutes less">−15</button>
+      <output id="f-mins" aria-live="polite">${hm(mins)}</output>
+      <button type="button" class="btn btn-sm" data-step="15" aria-label="15 minutes more">+15</button>
+    </div></div>`;
+}
+function wireStepper(d, get, set) {
+  d.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
+    set(Math.min(1440, Math.max(15, get() + +b.dataset.step)));
+    d.querySelector('#f-mins').textContent = hm(get());
+  }));
+}
+function askNotes(a, end, done) {
+  openDialog({
+    title: 'What did you do?',
+    body: `<p class="muted">${esc(a.task)} · ${clock(a.start)} – ${clock(end)} · counts as <b>${hm(roundUp(end - a.start))}</b></p>
+      <label for="dlg-notes" class="sr-only">What did you do this session?</label>
+      <textarea id="dlg-notes" rows="4" maxlength="1000" placeholder="e.g. Called 6 customers back, logged 2 returns"></textarea>`,
+    actions: [
+      { act: 'cancel', label: 'Keep working', cls: 'btn-ghost left' },
+      { act: 'skip', label: 'Save without a note', cls: 'btn-ghost' },
+      { act: 'save', label: 'Save', cls: 'btn-primary', primary: true }
+    ],
+    onAct: (act, d) => {
+      if (act === 'cancel') return;
+      const n = d.querySelector('#dlg-notes').value.trim();
+      if (act === 'save' && !n) { d.querySelector('#dlg-notes').focus(); return false; }
+      done(act === 'save' ? n : '');
+    },
+    onOpen: d => d.querySelector('#dlg-notes').focus()
+  });
+}
+function confirmDiscard() {
+  const a = app.active; if (!a) return;
+  openDialog({
+    title: 'Discard this session?',
+    body: `<p>${esc(a.task)}, started at ${clock(a.start)}. The time won’t be saved.</p>`,
+    actions: [{ act: 'cancel', label: 'Keep it', cls: 'btn-ghost' }, { act: 'discard', label: 'Discard', cls: 'btn-primary', primary: true }],
+    onAct: act => { if (act === 'discard' && app.active && app.active.start === a.start) { app.active = null; saveApp(); render(); toast('Session discarded'); } }
+  });
+}
+function editEntry(id) {
+  const f = findEntry(id); if (!f) return;
+  const e = f.e; let mins = e.mins; let armed = false;
+  openDialog({
+    title: 'Edit entry',
+    body: `<div class="field"><label for="f-task">Task</label><input id="f-task" maxlength="120" list="task-suggest" value="${esc(e.task)}"></div>
+      <div class="field"><label for="f-notes">What I did</label><textarea id="f-notes" rows="3" maxlength="1000">${esc(e.notes)}</textarea></div>
+      <div class="field-row"><div class="field"><label for="f-date">Date</label><input id="f-date" type="date" value="${e.date}"></div>${stepperHTML(mins)}</div>
+      <p class="small muted">${e.start ? `Stamped ${clock(e.start)} – ${clock(e.end)}${e.edited ? ', time adjusted by hand' : ''}.` : 'Added by hand.'}</p>`,
+    actions: [
+      { act: 'delete', label: 'Delete', cls: 'btn-ghost danger left' },
+      { act: 'cancel', label: 'Cancel', cls: 'btn-ghost' },
+      { act: 'save', label: 'Save', cls: 'btn-primary', primary: true }
+    ],
+    onOpen: d => wireStepper(d, () => mins, v => { mins = v; }),
+    onAct: (act, d, btn) => {
+      if (act === 'delete') {
+        if (!armed) { armed = true; btn.textContent = 'Tap again to delete'; return false; }
+        const gone = removeEntry(id); render();
+        if (gone) toast('Entry deleted', { label: 'Undo', fn: () => addEntry(gone).then(render) });
+        return;
+      }
+      if (act !== 'save') return;
+      const date = d.querySelector('#f-date').value;
+      if (!isDayKey(date)) { d.querySelector('#f-date').focus(); return false; }
+      const upd = { ...e, task: d.querySelector('#f-task').value.trim() || 'Work session', notes: d.querySelector('#f-notes').value.trim(), date, mins };
+      if (e.start != null) {
+        const s = new Date(e.start); const nd = parseD(date);
+        s.setFullYear(nd.getFullYear(), nd.getMonth(), nd.getDate());
+        upd.start = s.getTime();
+        if (mins !== e.mins || date !== e.date) upd.end = upd.start + mins * 60000;
+      }
+      if (mins !== e.mins) upd.edited = true;
+      removeEntry(id);
+      addEntry(upd).then(render);
+    }
+  });
+}
+function addMissed() {
+  if (!ready) { toast('Still loading your saved time…'); return; }
+  const t = dkey(); const def = t.startsWith(viewMonth) ? t : viewMonth + '-01';
+  let mins = 60;
+  openDialog({
+    title: 'Add a missed entry',
+    body: `<p class="muted">Forgot to press Start? Add the time here.</p>
+      <div class="field"><label for="f-task">Task</label><input id="f-task" maxlength="120" list="task-suggest" placeholder="e.g. Team meeting"></div>
+      <div class="field"><label for="f-notes">What I did</label><textarea id="f-notes" rows="3" maxlength="1000"></textarea></div>
+      <div class="field-row"><div class="field"><label for="f-date">Date</label><input id="f-date" type="date" value="${def}"></div>
+      <div class="field"><label for="f-start">Start time <span class="muted">(optional)</span></label><input id="f-start" type="time"></div></div>
+      ${stepperHTML(mins)}`,
+    actions: [{ act: 'cancel', label: 'Cancel', cls: 'btn-ghost' }, { act: 'save', label: 'Add entry', cls: 'btn-primary', primary: true }],
+    onOpen: d => { wireStepper(d, () => mins, v => { mins = v; }); d.querySelector('#f-task').focus(); },
+    onAct: (act, d) => {
+      if (act !== 'save') return;
+      const date = d.querySelector('#f-date').value;
+      if (!isDayKey(date)) { d.querySelector('#f-date').focus(); return false; }
+      const st = d.querySelector('#f-start').value;
+      let start = null, end = null;
+      if (/^\d{2}:\d{2}$/.test(st)) { const s = parseD(date); s.setHours(+st.slice(0, 2), +st.slice(3, 5), 0, 0); start = s.getTime(); end = start + mins * 60000; }
+      const e = { id: newId(), date, task: d.querySelector('#f-task').value.trim() || 'Work session', notes: d.querySelector('#f-notes').value.trim(), start, end, mins, created: Date.now() };
+      addEntry(e).then(() => { render(); toast(`Added ${hm(mins)} on ${dayLabel(date)}`); });
+    }
+  });
+}
+
+/* ---------- toast ---------- */
+let toastTimer = 0;
+function toast(msg, action) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button">${esc(action.label)}</button>` : ''}`;
+  if (action) t.querySelector('button').onclick = () => { t.classList.remove('show'); action.fn(); };
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), action ? 6000 : 3200);
+}
+
+/* ---------- rendering ---------- */
+const shiftMins = () => Math.round((+app.settings.shift || 8) * 60);
+function setStatus() {
+  const el = $('#status');
+  let state = 'ok', text = 'Saved in this browser';
+  if (!ready) { state = 'loading'; text = 'Loading your saved time…'; }
+  else if (cloud && cloudError) { state = 'error'; text = 'Not saved to your account yet'; }
+  else if (cloud) text = 'Saved to your Claude account';
+  el.dataset.state = state; el.textContent = text;
+  $('#storage-note').textContent = cloud
+    ? 'Your time is saved to your Claude account, so it’s there on any device you open this on. A backup file is a copy you keep yourself.'
+    : 'Your time is saved in this browser on this device. Download a backup now and then, and before clearing your browser data.';
+}
+function renderClock() {
+  const el = $('#clock'); const a = app.active;
+  el.classList.toggle('running', !!a);
+  if (!a) {
+    el.innerHTML = `<h2>Start working</h2>
+      <form id="start-form" autocomplete="off">
+        <label for="task-input">What are you working on?</label>
+        <div class="start-row"><input id="task-input" maxlength="120" list="task-suggest" placeholder="e.g. Answer customer emails">
+        <button class="btn btn-primary btn-big" type="submit"${ready ? '' : ' disabled'}>Start</button></div>
+      </form>
+      <p class="hint">The date and time are stamped for you. Press Stop when you finish and type what you did.</p>`;
+    return;
+  }
+  const ms = Date.now() - a.start;
+  el.innerHTML = `<div class="clock-head"><span class="live-dot" aria-hidden="true"></span>Working on</div>
+    <p class="clock-task">${esc(a.task)}</p>
+    <div class="clock-time" id="elapsed" aria-label="Time on this task">${hms(ms)}</div>
+    <p class="clock-sub">Counts as <b id="rounded">${hm(roundUp(ms))}</b> · started ${clock(a.start)}${dkey(new Date(a.start)) !== dkey() ? ` on ${dayLabel(dkey(new Date(a.start)))}` : ''}</p>
+    <p class="warn" id="long-warn"${ms > 10 * 3600000 ? '' : ' hidden'}>This has been running a long time. Forgot to stop? Stop it, then tap the entry to fix the time.</p>
+    <label for="notes">What did you do this session?</label>
+    <textarea id="notes" rows="3" maxlength="1000" placeholder="e.g. Counted stock in aisle 4, updated the order sheet">${esc(a.notes)}</textarea>
+    <div class="clock-actions"><button class="btn btn-primary btn-big" type="button" id="btn-stop">Stop &amp; save</button>
+    <button class="btn-link" type="button" id="btn-discard">Discard</button></div>`;
+}
+function taskMinutesThisMonth() {
+  const map = new Map();
+  for (const e of month(todayMonth()).entries) map.set(e.task, (map.get(e.task) || 0) + e.mins);
+  return map;
+}
+function renderTodo() {
+  const list = $('#todo-list'); const a = app.active; const per = taskMinutesThisMonth();
+  const tasks = [...app.tasks.filter(t => !t.done), ...app.tasks.filter(t => t.done)];
+  list.innerHTML = tasks.length ? tasks.map(t => {
+    const running = a && a.taskId === t.id; const m = per.get(t.text) || 0;
+    return `<li class="todo-item${t.done ? ' done' : ''}${running ? ' is-active' : ''}">
+      <input type="checkbox" id="t-${esc(t.id)}" data-act="toggle" data-id="${esc(t.id)}"${t.done ? ' checked' : ''}>
+      <label for="t-${esc(t.id)}">${esc(t.text)}</label>
+      ${m ? `<span class="todo-time" title="Logged this month">${hm(m)}</span>` : ''}
+      ${t.done ? '' : running ? `<button type="button" class="btn btn-sm" data-act="stop">Stop</button>`
+        : `<button type="button" class="btn btn-sm${a ? '' : ' btn-primary'}" data-act="start" data-id="${esc(t.id)}"${ready ? '' : ' disabled'}>${a ? 'Switch' : 'Start'}</button>`}
+      <button type="button" class="icon-btn" data-act="del-task" data-id="${esc(t.id)}" aria-label="Remove ${esc(t.text)}">×</button></li>`;
+  }).join('') : `<li class="empty">Add the jobs you plan to do today. Each one gets a Start button.</li>`;
+  $('#clear-done').hidden = !app.tasks.some(t => t.done);
+}
+function renderToday() {
+  const tk = dkey(); const es = month(tk.slice(0, 7)).entries.filter(e => e.date === tk);
+  const a = app.active; const live = a && dkey(new Date(a.start)) === tk ? roundUp(Date.now() - a.start) : 0;
+  const logged = sumMins(es), total = logged + live, shift = shiftMins();
+  $('#today-line').textContent = longDay(new Date());
+  $('#shift-figure').innerHTML = `${hm(total)}<small>of ${hm(shift)}</small>`;
+  // strip: one cell per 15 minutes, grouped by hour
+  const cells = [];
+  es.forEach((e, i) => { for (let k = 0; k < e.mins / 15; k++) cells.push({ c: 's' + (i % 2), t: `${e.task} · ${hm(e.mins)}` }); });
+  for (let k = 0; k < live / 15; k++) cells.push({ c: 'live', t: `${a.task} · running` });
+  const shiftCells = Math.max(4, Math.round(shift / 15));
+  const shown = Math.min(Math.max(shiftCells, cells.length), shiftCells + 16);
+  let html = '';
+  for (let g = 0; g < Math.ceil(shown / 4); g++) {
+    let inner = '';
+    for (let k = 0; k < 4; k++) {
+      const i = g * 4 + k, c = cells[i];
+      inner += c ? `<i class="${c.c}" title="${esc(c.t)}"></i>` : i >= shiftCells ? '<i class="off"></i>' : '<i></i>';
+    }
+    html += `<div class="hr${g * 4 >= shiftCells ? ' ot' : ''}"><div class="cells">${inner}</div><span>${g + 1}h</span></div>`;
+  }
+  const strip = $('#strip');
+  strip.innerHTML = html;
+  strip.setAttribute('aria-label', `${hm(total)} logged of a ${hm(shift)} shift`);
+  const left = shift - total;
+  $('#shift-note').innerHTML = (left > 0 ? `<b>${hm(left)}</b> left in your shift`
+    : left === 0 ? 'Shift complete' : `Shift complete, <b>${hm(-left)}</b> overtime`)
+    + ` · ${plural(es.length + (live ? 1 : 0), 'session')}${live ? ', including the one running now' : ''}`;
+  // list
+  const rows = es.map(e => `<li class="entry" tabindex="0" role="button" data-edit="${esc(e.id)}">
+      <span class="e-time">${e.start ? `${clock(e.start)} – ${clock(e.end)}` : 'Added'}</span>
+      <span class="e-main"><b>${esc(e.task)}</b><span class="e-notes${e.notes ? '' : ' missing'}">${e.notes ? esc(e.notes) : 'Add what you did…'}</span></span>
+      <span class="e-dur">${hm(e.mins)}</span></li>`);
+  if (live) rows.push(`<li class="entry now"><span class="e-time">${clock(a.start)} – now</span>
+      <span class="e-main"><b>${esc(a.task)}</b><span class="e-notes">Running</span></span><span class="e-dur" id="live-dur">${hm(live)}</span></li>`);
+  $('#today-list').innerHTML = rows.length ? rows.join('') : `<li class="empty">Nothing logged yet today. Press Start when you begin a task.</li>`;
+}
+function summarize(mk) {
+  const es = month(mk).entries; const byDay = new Map();
+  for (const e of es) { if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); }
+  const days = [...byDay.entries()].sort((x, y) => x[0] < y[0] ? -1 : 1);
+  return { days, total: sumMins(es), count: es.length };
+}
+function renderMonth() {
+  $('#month-title').textContent = monthLabel(viewMonth);
+  $('#next-month').disabled = viewMonth >= todayMonth();
+  if (cloud && !loadedMonths.has(viewMonth)) {
+    $('#month-sheet').innerHTML = `<p class="empty">Loading ${esc(monthLabel(viewMonth))}…</p>`;
+    $('#month-figures').innerHTML = '';
+    loadMonth(viewMonth).then(renderMonth);
+    return;
+  }
+  const { days, total, count } = summarize(viewMonth); const shift = shiftMins();
+  const done = days.filter(([dk]) => dk !== dkey());
+  const diff = sumMins(done.flatMap(([, l]) => l)) - done.length * shift;
+  const inProgress = done.length !== days.length;
+  $('#month-figures').innerHTML = [
+    `<div class="fig-item accent"><b>${hm(total)}</b><span>${dec(total)} hours this month</span></div>`,
+    `<div class="fig-item"><b>${days.length}</b><span>${days.length === 1 ? 'day' : 'days'} worked · ${plural(count, 'entry').replace('entrys', 'entries')}</span></div>`,
+    `<div class="fig-item"><b>${days.length ? hm(Math.round(total / days.length)) : '0:00'}</b><span>average per day</span></div>`,
+    `<div class="fig-item"><b>${fmtDiff(diff)}</b><span>${diff >= 0 ? 'over' : 'under'} ${hm(shift)} a day${inProgress ? ', not counting today' : ''}</span></div>`
+  ].join('');
+  ['#btn-excel', '#btn-print', '#btn-email'].forEach(s => { $(s).disabled = !count; });
+  if (!count) {
+    $('#month-sheet').innerHTML = `<p class="empty">No time logged in ${esc(monthLabel(viewMonth))}${viewMonth === todayMonth() ? ' yet' : ''}.</p>`;
+    return;
+  }
+  const body = days.map(([dk, list]) => {
+    const t = sumMins(list), d = t - shift;
+    return `<tr class="day-row"><th colspan="4" scope="rowgroup"><div class="dr"><span>${dayLabel(dk)}</span>
+      <span>${hm(t)} <small>of ${hm(shift)}</small>${d > 0 ? ` <small class="over">+${hm(d)}</small>` : ''}</span></div></th></tr>`
+      + list.map(e => `<tr class="e-row" tabindex="0" data-edit="${esc(e.id)}">
+        <td class="t-time">${e.start ? `${clock(e.start)} – ${clock(e.end)}` : 'Added by hand'}</td>
+        <td class="t-task">${esc(e.task)}</td>
+        <td class="t-notes${e.notes ? '' : ' missing'}">${e.notes ? esc(e.notes) : 'Add what you did…'}</td>
+        <td class="num">${hm(e.mins)}</td></tr>`).join('');
+  }).join('');
+  $('#month-sheet').innerHTML = `<table class="ts"><thead><tr><th>Time</th><th>Task</th><th>What I did</th><th class="num">Hours</th></tr></thead>
+    <tbody>${body}</tbody><tfoot><tr><th colspan="3" scope="row">Month total</th><td class="num">${hm(total)} <span class="muted">(${dec(total)} h)</span></td></tr></tfoot></table>`;
+}
+function renderSuggest() {
+  const names = new Set(app.tasks.map(t => t.text));
+  for (const e of month(todayMonth()).entries) names.add(e.task);
+  $('#task-suggest').innerHTML = [...names].slice(0, 40).map(n => `<option value="${esc(n)}"></option>`).join('');
+}
+function renderSettings() {
+  $('#set-name').value = app.settings.name;
+  $('#set-boss').value = app.settings.boss;
+  $('#set-shift').value = app.settings.shift;
+}
+function render() {
+  setStatus(); renderClock(); renderTodo(); renderToday(); renderMonth(); renderSuggest();
+}
+
+/* ---------- live tick ---------- */
+let lastRounded = 0, lastDay = dkey();
+setInterval(() => {
+  const a = app.active;
+  if (a && $('#elapsed')) {
+    const ms = Date.now() - a.start, r = roundUp(ms);
+    $('#elapsed').textContent = hms(ms);
+    $('#rounded').textContent = hm(r);
+    const w = $('#long-warn'); if (w) w.hidden = ms <= 10 * 3600000;
+    if (r !== lastRounded) { lastRounded = r; renderToday(); }
+  }
+  if (dkey() !== lastDay) {
+    const prevMonth = lastDay.slice(0, 7); lastDay = dkey();
+    if (viewMonth === prevMonth) viewMonth = todayMonth();
+    loadMonth(todayMonth()).then(render);
+  }
+}, 1000);
+
+/* ---------- spreadsheet (.xlsx) ---------- */
+const enc = new TextEncoder();
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipStore(files, type) {
+  const parts = [], central = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, 0, true); h.setUint16(12, 0x21, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(10, 0, true); c.setUint16(12, 0, true); c.setUint16(14, 0x21, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true);
+    c.setUint16(30, 0, true); c.setUint16(32, 0, true); c.setUint16(34, 0, true); c.setUint16(36, 0, true);
+    c.setUint32(38, 0, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const size = central.reduce((s, a) => s + a.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(4, 0, true); e.setUint16(6, 0, true);
+  e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, size, true); e.setUint32(16, off, true); e.setUint16(20, 0, true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type });
+}
+const xesc = v => String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/[&<>"]/g, c => ESC[c]);
+const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+function cellXML(c, ref) {
+  if (c == null) return '';
+  if (typeof c !== 'object') c = { v: c };
+  const s = c.s ? ` s="${c.s}"` : '';
+  if (c.f) return `<c r="${ref}"${s}><f>${xesc(c.f)}</f><v>${c.v}</v></c>`;
+  if (typeof c.v === 'number') return `<c r="${ref}"${s}><v>${c.v}</v></c>`;
+  if (c.v == null || c.v === '') return s ? `<c r="${ref}"${s}/>` : '';
+  return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(c.v)}</t></is></c>`;
+}
+function sheetXML(rows, widths) {
+  const data = rows.map((row, r) => `<row r="${r + 1}">${(row || []).map((c, i) => cellXML(c, colName(i) + (r + 1))).join('')}</row>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetFormatPr defaultRowHeight="15"/><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${data}</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+}
+const excelDate = k => { const [y, m, d] = k.split('-').map(Number); return (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000; };
+const ST = { hdr: 1, title: 2, wrap: 3, num: 4, bold: 5, subNum: 6, sub: 7, top: 8, date: 9, diff: 10 };
+function buildXlsx(mk) {
+  const { days, total } = summarize(mk); const s = app.settings; const shift = shiftMins();
+  const r1 = [];
+  r1.push([{ v: `Timesheet – ${monthLabel(mk)}`, s: ST.title }]);
+  r1.push([{ v: 'Employee', s: ST.bold }, null, { v: s.name || '' }]);
+  r1.push([{ v: 'Shift', s: ST.bold }, null, { v: `${s.shift} hours per day` }]);
+  r1.push([]);
+  r1.push(['Date', 'Day', 'Task', 'What I did', 'Start', 'End', 'Hours'].map(v => ({ v, s: ST.hdr })));
+  const subRefs = [];
+  for (const [dk, list] of days) {
+    const first = r1.length + 1;
+    for (const e of list) r1.push([{ v: excelDate(dk), s: ST.date }, { v: DOW[parseD(dk).getDay()], s: ST.top }, { v: e.task, s: ST.wrap }, { v: e.notes, s: ST.wrap },
+      { v: e.start ? clock(e.start) : 'added', s: ST.top }, { v: e.end ? clock(e.end) : '', s: ST.top }, { v: +dec(e.mins), s: ST.num }]);
+    const last = r1.length;
+    subRefs.push('G' + (r1.length + 1));
+    r1.push([{ v: '', s: ST.sub }, { v: '', s: ST.sub }, { v: `Day total – ${dayLabel(dk)}`, s: ST.sub }, { v: '', s: ST.sub }, { v: '', s: ST.sub }, { v: '', s: ST.sub },
+      { v: +dec(sumMins(list)), f: `SUM(G${first}:G${last})`, s: ST.subNum }]);
+  }
+  r1.push([]);
+  r1.push([{ v: 'Month total', s: ST.bold }, null, null, null, null, null, { v: +dec(total), f: subRefs.length ? `SUM(${subRefs.join(',')})` : '0', s: ST.subNum }]);
+  r1.push([{ v: 'Days worked', s: ST.bold }, null, { v: days.length }]);
+  r1.push([{ v: 'Each session is rounded up to the next 15 minutes.' }]);
+  r1.push([]); r1.push([]);
+  r1.push([{ v: 'Employee signature', s: ST.bold }, null, { v: '______________________________' }, null, { v: 'Date', s: ST.bold }, { v: '____________' }]);
+  r1.push([]);
+  r1.push([{ v: 'Supervisor signature', s: ST.bold }, null, { v: '______________________________' }, null, { v: 'Date', s: ST.bold }, { v: '____________' }]);
+
+  const r2 = [[{ v: `Daily totals – ${monthLabel(mk)}`, s: ST.title }], [], ['Date', 'Day', 'Hours', 'Shift', 'Over / under'].map(v => ({ v, s: ST.hdr }))];
+  const firstDay = r2.length + 1;
+  for (const [dk, list] of days) {
+    const r = r2.length + 1; const h = +dec(sumMins(list)), sh = +dec(shift);
+    r2.push([{ v: excelDate(dk), s: ST.date }, { v: DOW[parseD(dk).getDay()], s: ST.top }, { v: h, s: ST.num }, { v: sh, s: ST.num }, { v: +(h - sh).toFixed(2), f: `C${r}-D${r}`, s: ST.diff }]);
+  }
+  const lastDay = r2.length; const tr = r2.length + 1;
+  const tShift = +dec(shift * days.length);
+  r2.push([{ v: 'Total', s: ST.sub }, { v: '', s: ST.sub },
+    { v: +dec(total), f: days.length ? `SUM(C${firstDay}:C${lastDay})` : '0', s: ST.subNum },
+    { v: tShift, f: days.length ? `SUM(D${firstDay}:D${lastDay})` : '0', s: ST.subNum },
+    { v: +(+dec(total) - tShift).toFixed(2), f: `C${tr}-D${tr}`, s: ST.subNum }]);
+
+  const headerRow = 5;
+  const files = [
+    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Timesheet" sheetId="1" r:id="rId1"/><sheet name="Daily totals" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">Timesheet!$${headerRow}:$${headerRow}</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: 'xl/styles.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="+0.00;-0.00;0.00"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="16"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E4DF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="2" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top"/></xf><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>` },
+    { name: 'xl/worksheets/sheet1.xml', data: sheetXML(r1, [12, 6, 26, 56, 10, 10, 8]) },
+    { name: 'xl/worksheets/sheet2.xml', data: sheetXML(r2, [12, 6, 10, 10, 13]) }
+  ];
+  return zipStore(files, XLSX_MIME);
+}
+const fileBase = mk => `Timesheet ${monthLabel(mk)}${app.settings.name ? ' - ' + app.settings.name : ''}`.replace(/[\\/:*?"<>|]+/g, '').trim();
+
+/* ---------- printable report ---------- */
+const REPORT_CSS = `.rp{font:10.5pt/1.4 "Schibsted Grotesk",Arial,Helvetica,sans-serif;color:#000;background:#fff;max-width:1000px;margin:0 auto}
+.rp *{box-sizing:border-box}
+.rp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;border-bottom:3px solid #000;padding-bottom:10px;margin-bottom:12px}
+.rp h1{font-size:26pt;margin:0;letter-spacing:-.02em;line-height:1}
+.rp-head p{margin:5px 0 0}
+.rp-tot{display:flex;gap:24px;margin:0}
+.rp-tot div{text-align:right}
+.rp-tot dt{font-size:8.5pt;color:#444}
+.rp-tot dd{margin:0;font-size:17pt;font-weight:700;white-space:nowrap}
+.rp-t{width:100%;border-collapse:collapse}
+.rp-t th,.rp-t td{border-bottom:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}
+.rp-t thead th{border-bottom:2px solid #000;font-size:8.5pt}
+.rp-t thead{display:table-header-group}
+.rp-t tr{break-inside:avoid}
+.rp-t .n{text-align:right;white-space:nowrap}
+.rp-t .nw{white-space:nowrap}
+.rp-t td.w{white-space:pre-line}
+.rp-t tr.rp-day td{background:#ececec;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rp-t tfoot td{border-top:2px solid #000;border-bottom:0;font-weight:700;font-size:12pt}
+.rp-sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:44px;break-inside:avoid}
+.rp-sign div{border-top:1px solid #000;padding-top:4px;font-size:9pt;display:flex;justify-content:space-between}
+.rp-foot{margin-top:18px;font-size:8.5pt;color:#555}`;
+function reportHTML(mk) {
+  const { days, total } = summarize(mk); const s = app.settings;
+  const rows = days.map(([dk, list]) => list.map((e, i) => `<tr><td class="nw">${i ? '' : dayLabel(dk)}</td><td>${esc(e.task)}</td><td class="w">${esc(e.notes)}</td>
+      <td class="nw">${e.start ? clock(e.start) : 'added'}</td><td class="nw">${e.end ? clock(e.end) : ''}</td><td class="n">${dec(e.mins)}</td></tr>`).join('')
+    + `<tr class="rp-day"><td colspan="5">${dayLabel(dk)} total</td><td class="n">${dec(sumMins(list))}</td></tr>`).join('');
+  return `<div class="rp"><header class="rp-head"><div><h1>Timesheet</h1><p><b>${monthLabel(mk)}</b></p><p>Employee: ${s.name ? esc(s.name) : '______________________'}</p></div>
+    <dl class="rp-tot"><div><dt>Total hours</dt><dd>${dec(total)}</dd></div><div><dt>Days worked</dt><dd>${days.length}</dd></div><div><dt>Shift</dt><dd>${s.shift} h</dd></div></dl></header>
+    <table class="rp-t"><thead><tr><th>Date</th><th>Task</th><th>What I did</th><th>Start</th><th>End</th><th class="n">Hours</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td colspan="5">Month total</td><td class="n">${dec(total)}</td></tr></tfoot></table>
+    <div class="rp-sign"><div><span>Employee signature</span><span>Date</span></div><div><span>Supervisor signature</span><span>Date</span></div></div>
+    <p class="rp-foot">Each session is rounded up to the next 15 minutes. Printed ${longDay(new Date())}.</p></div>`;
+}
+function reportDoc(mk) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(fileBase(mk))}</title>
+<style>@page{margin:14mm}body{margin:0;padding:16px;background:#fff}@media print{body{padding:0}}${REPORT_CSS}</style></head>
+<body>${reportHTML(mk)}<script>addEventListener('load',function(){setTimeout(function(){window.print()},400)})<\/script></body></html>`;
+}
+document.head.insertAdjacentHTML('beforeend', `<style>${REPORT_CSS}</style>`);
+
+/* ---------- files, email, print ---------- */
+async function saveFile(name, blob) {
+  if (SANDBOXED) {
+    if (!downloads) { toast('Downloads aren’t available here.'); return 'error'; }
+    try { await downloads.save({ filename: name, data: blob }); return 'saved'; }
+    catch (e) {
+      const code = e && e.code;
+      if (code === 'declined') return 'declined';
+      toast(code === 'host_unavailable' ? 'This app can’t save files. Open this page in a browser to download.' : 'Couldn’t save the file.');
+      return 'error';
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  return 'saved';
+}
+async function downloadExcel() {
+  const mk = viewMonth; await loadMonth(mk);
+  const r = await saveFile(fileBase(mk) + '.xlsx', buildXlsx(mk));
+  if (r === 'saved') toast('Excel timesheet downloaded');
+}
+async function printMonth() {
+  const mk = viewMonth; await loadMonth(mk);
+  if (SANDBOXED) {
+    const r = await saveFile(fileBase(mk) + '.html', new Blob([reportDoc(mk)], { type: 'text/html' }));
+    if (r === 'saved') toast('Saved a printable timesheet. Open it to print or save as PDF.');
+    return;
+  }
+  $('#print-area').innerHTML = reportHTML(mk);
+  window.print();
+}
+function emailText(mk) {
+  const { days, total } = summarize(mk); const s = app.settings;
+  const subject = `Timesheet – ${monthLabel(mk)}${s.name ? ' – ' + s.name : ''}`;
+  const lines = ['Hi,', '', `Here is my timesheet for ${monthLabel(mk)}.`, '',
+    `Total: ${dec(total)} hours over ${plural(days.length, 'day')} (${s.shift}-hour shift).`, '',
+    ...days.map(([dk, list]) => `${dayLabel(dk)}: ${dec(sumMins(list))} h`), '',
+    `The full timesheet is attached (${fileBase(mk)}.xlsx).`, '', 'Thanks,', s.name || ''];
+  return { subject, body: lines.join('\n').trim() };
+}
+const mailtoHref = (to, subject, body) => `mailto:${encodeURIComponent(to.trim()).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
+function canShareFiles() {
+  try { return !SANDBOXED && !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 't.xlsx', { type: XLSX_MIME })] }); } catch (_) { return false; }
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); toast('Copied'); return; } catch (_) {}
+  const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+  (dlg.open ? dlg : document.body).appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+  ta.remove(); toast(ok ? 'Copied' : 'Couldn’t copy. Select the text and copy it yourself.');
+}
+async function openSend() {
+  const mk = viewMonth; await loadMonth(mk);
+  const { days, total } = summarize(mk); const share = canShareFiles();
+  const txt = () => emailText(mk);
+  const fname = fileBase(mk) + '.xlsx';
+  openDialog({
+    title: `Send ${monthLabel(mk)} timesheet`,
+    body: `<p>${dec(total)} hours over ${plural(days.length, 'day')}.</p>
+      <div class="field"><label for="dlg-boss">Boss's email</label><input id="dlg-boss" type="email" autocomplete="off" placeholder="boss@company.com" value="${esc(app.settings.boss)}"></div>
+      ${share ? `<div class="send-opt"><button type="button" class="btn btn-primary" data-dlg="share">Share with the spreadsheet attached</button>
+        <p class="small muted">Opens your share menu with the Excel file attached. Pick Mail, put in your boss's email and send.</p></div>` : ''}
+      <div class="send-opt"><div class="btn-row" style="margin-top:0"><button type="button" class="btn${share ? '' : ' btn-primary'}" data-dlg="download">Download Excel</button>
+        <a class="btn" id="mail-link" href="#">Open new email</a></div>
+        <p class="small muted">Download the file, then open a new email and attach “${esc(fname)}”. If no email opens, send it to <b id="boss-txt"></b> from your email app.</p></div>
+      <details><summary>Message text</summary><pre class="msg" id="msg-pre"></pre></details>`,
+    actions: [{ act: 'copy', label: 'Copy message', cls: 'btn-ghost left' }, { act: 'done', label: 'Done', cls: 'btn-primary', primary: true }],
+    onOpen: d => {
+      const inp = d.querySelector('#dlg-boss');
+      const sync = () => {
+        const { subject, body } = txt(); const to = inp.value.trim();
+        d.querySelector('#mail-link').href = mailtoHref(to, subject, body);
+        d.querySelector('#boss-txt').textContent = to || 'your boss';
+        d.querySelector('#msg-pre').textContent = `Subject: ${subject}\n\n${body}`;
+      };
+      inp.addEventListener('input', () => { app.settings.boss = inp.value.trim(); saveApp(true); $('#set-boss').value = app.settings.boss; sync(); });
+      sync();
+    },
+    onAct: act => {
+      if (act === 'share') {
+        const { subject, body } = txt();
+        const file = new File([buildXlsx(mk)], fname, { type: XLSX_MIME });
+        navigator.share({ files: [file], title: subject, text: body }).catch(e => { if (!e || e.name !== 'AbortError') toast('Couldn’t open sharing. Use Download Excel instead.'); });
+        return false;
+      }
+      if (act === 'download') { saveFile(fname, buildXlsx(mk)).then(r => { if (r === 'saved') toast('Downloaded. Now open a new email and attach it.'); }); return false; }
+      if (act === 'copy') { const { subject, body } = txt(); copyText(`Subject: ${subject}\n\n${body}`); return false; }
+      flushApp();
+    }
+  });
+}
+
+/* ---------- backup ---------- */
+async function backup() {
+  const keys = new Set(app.months);
+  Object.keys(months).forEach(k => { if (months[k].entries.length) keys.add(k); });
+  if (cloud) await Promise.all([...keys].map(k => loadMonth(k)));
+  const data = { app: 'daily-task-list', version: 1, exported: new Date().toISOString(), state: app,
+    months: Object.fromEntries([...keys].sort().map(k => [k, month(k)])) };
+  const r = await saveFile(`daily-task-list-backup-${dkey()}.json`, new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+  if (r === 'saved') toast('Backup downloaded');
+}
+async function restore(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch (_) { toast('That file isn’t a Daily Task List backup.'); return; }
+  if (!data || data.app !== 'daily-task-list' || typeof data.months !== 'object') { toast('That file isn’t a Daily Task List backup.'); return; }
+  const keys = Object.keys(data.months).filter(isMonthKey);
+  const n = keys.reduce((s, k) => s + normMonth(data.months[k]).entries.length, 0);
+  const when = data.exported ? longDay(new Date(data.exported)) : 'an earlier date';
+  openDialog({
+    title: 'Restore this backup?',
+    body: `<p>The backup from ${esc(when)} has ${plural(n, 'entry').replace('entrys', 'entries')} across ${plural(keys.length, 'month')}. It will replace everything here now.</p>`,
+    actions: [{ act: 'cancel', label: 'Cancel', cls: 'btn-ghost' }, { act: 'ok', label: 'Replace with backup', cls: 'btn-primary', primary: true }],
+    onAct: act => {
+      if (act !== 'ok') return;
+      const old = new Set([...app.months, ...Object.keys(months)]);
+      app = normApp(data.state); app.months = keys.slice().sort(); app.active = null;
+      saveApp();
+      for (const k of new Set([...old, ...keys])) { months[k] = normMonth(data.months[k]); loadedMonths.add(k); saveMonth(k); }
+      renderSettings(); render(); toast('Backup restored');
+    }
+  });
+}
+
+/* ---------- events ---------- */
+document.addEventListener('submit', e => {
+  if (e.target.id === 'start-form') { e.preventDefault(); const v = $('#task-input').value.trim(); const t = app.tasks.find(x => !x.done && x.text.toLowerCase() === v.toLowerCase()); startTask(v, t && t.id); }
+  if (e.target.id === 'todo-form') {
+    e.preventDefault(); const inp = $('#todo-input'); const v = inp.value.trim(); if (!v) { inp.focus(); return; }
+    app.tasks.push({ id: newId(), text: v, done: false }); saveApp(); inp.value = ''; renderTodo(); renderSuggest(); inp.focus();
+  }
+  if (e.target.id === 'settings-form') e.preventDefault();
+});
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.closest('#btn-stop')) { requestStop(); return; }
+  if (t.closest('#btn-discard')) { confirmDiscard(); return; }
+  const act = t.closest('[data-act]');
+  if (act && !act.disabled) {
+    const id = act.dataset.id; const task = app.tasks.find(x => x.id === id);
+    if (act.dataset.act === 'start') startFromTodo(id);
+    else if (act.dataset.act === 'stop') requestStop();
+    else if (act.dataset.act === 'toggle' && task) { task.done = act.checked; saveApp(); renderTodo(); }
+    else if (act.dataset.act === 'del-task' && task) {
+      const i = app.tasks.indexOf(task); app.tasks.splice(i, 1); saveApp(); renderTodo();
+      toast(`Removed “${task.text}”`, { label: 'Undo', fn: () => { app.tasks.splice(Math.min(i, app.tasks.length), 0, task); saveApp(); renderTodo(); } });
+    }
+    return;
+  }
+  const ed = t.closest('[data-edit]');
+  if (ed) editEntry(ed.dataset.edit);
+});
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-edit]')) { e.preventDefault(); editEntry(e.target.dataset.edit); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'notes' && app.active) { app.active.notes = e.target.value; saveApp(true); }
+});
+$('#clear-done').addEventListener('click', () => { app.tasks = app.tasks.filter(t => !t.done); saveApp(); renderTodo(); });
+$('#prev-month').addEventListener('click', () => { const d = parseD(viewMonth + '-01'); d.setMonth(d.getMonth() - 1); viewMonth = dkey(d).slice(0, 7); renderMonth(); });
+$('#next-month').addEventListener('click', () => { const d = parseD(viewMonth + '-01'); d.setMonth(d.getMonth() + 1); const k = dkey(d).slice(0, 7); if (k <= todayMonth()) { viewMonth = k; renderMonth(); } });
+$('#btn-excel').addEventListener('click', downloadExcel);
+$('#btn-print').addEventListener('click', printMonth);
+$('#btn-email').addEventListener('click', openSend);
+$('#btn-add-missed').addEventListener('click', addMissed);
+$('#btn-backup').addEventListener('click', backup);
+$('#restore-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) restore(f); e.target.value = ''; });
+$('#set-name').addEventListener('input', e => { app.settings.name = e.target.value.trim(); saveApp(true); });
+$('#set-boss').addEventListener('input', e => { app.settings.boss = e.target.value.trim(); saveApp(true); });
+$('#set-shift').addEventListener('change', e => {
+  const v = Math.min(24, Math.max(1, Math.round((+e.target.value || 8) * 4) / 4));
+  app.settings.shift = v; e.target.value = v; saveApp(); renderToday(); renderMonth();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { flushApp(); return; }
+  if (cloud && ready && !dlg.open && !Object.values(busy).some(Boolean) && !Object.keys(pending).length && !appTimer) refreshFromCloud();
+});
+window.addEventListener('pagehide', flushApp);
+
+/* ---------- start-up ---------- */
+async function refreshFromCloud() {
+  try {
+    const snap = await cloud.ref('app').get();
+    if (snap.exists && !appTimer && !busy.app) { app = normApp(clone(snap.data())); LS.set('app', app); }
+    await Promise.all([...new Set([todayMonth(), viewMonth])].map(k => loadMonth(k, true)));
+    render(); renderSettings();
+  } catch (e) { console.warn('refresh', e); }
+}
+async function initCloud() {
+  if (!HAS_RUNTIME) return;
+  let gaveUp = false;
+  const timer = setTimeout(() => { gaveUp = true; ready = true; render(); }, 12000);
+  try {
+    const [db, user, dl] = await Promise.all([window.claude.use('db'), window.claude.use('user'), window.claude.use('downloads')]);
+    downloads = dl;
+    if (db && user && !gaveUp) {
+      const id = await user.id();
+      if (id && !gaveUp) {
+        const col = db.collection('data/users/' + id);
+        const ref = k => col.doc(k);
+        const snap = await ref('app').get();
+        if (!gaveUp) {
+          const hadLocal = !!(app.tasks.length || app.months.length || app.active || app.settings.name);
+          if (snap.exists) { app = normApp(clone(snap.data())); LS.set('app', app); }
+          cloud = { ref };
+          if (!snap.exists && hadLocal) cloudWrite('app', app);
+          await Promise.all([...new Set([todayMonth(), viewMonth])].map(k => loadMonth(k)));
+        }
+      }
+    }
+  } catch (e) { console.warn('cloud init', e); if (!gaveUp) cloud = null; }
+  clearTimeout(timer);
+  if (!gaveUp) { ready = true; renderSettings(); render(); }
+}
+renderSettings();
+render();
+initCloud();
+}
+</script>
+</body>
+</html>
